@@ -1192,7 +1192,12 @@ export class GameScene extends Phaser.Scene {
       if (ev.type === 'collected') {
         collectedCount++;
         this.soundMgr.playCollect();
+        this.cameras.main.shake(180, 0.006);
+        if (this.settings.hapticsEnabled && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate([50, 30, 80]);
+        }
         if (this.tubes[ev.col]) {
+          this.shakeTube(ev.col);
           this.burstParticles(this.tubes[ev.col].x, this.tubes[ev.col].y);
         }
       } else if (ev.type === 'unlocked') {

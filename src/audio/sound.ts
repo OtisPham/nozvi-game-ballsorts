@@ -292,18 +292,30 @@ export class SoundManager {
       this.bgmStep++;
 
       const osc = ctx.createOscillator();
+      const subOsc = ctx.createOscillator();
       const gain = ctx.createGain();
+      const subGain = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(f, t);
+      subOsc.type = 'triangle';
+      subOsc.frequency.setValueAtTime(f * 0.5, t);
 
       gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.042, t + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.55);
+      gain.gain.linearRampToValueAtTime(0.15, t + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.56);
+
+      subGain.gain.setValueAtTime(0.001, t);
+      subGain.gain.linearRampToValueAtTime(0.055, t + 0.05);
+      subGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.56);
 
       osc.connect(gain);
+      subOsc.connect(subGain);
       gain.connect(ctx.destination);
+      subGain.connect(ctx.destination);
       osc.start(t);
+      subOsc.start(t);
       osc.stop(t + 0.58);
+      subOsc.stop(t + 0.58);
     }, 620);
   }
 

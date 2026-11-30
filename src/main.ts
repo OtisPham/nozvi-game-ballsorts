@@ -18,7 +18,9 @@ const config: Phaser.Types.Core.GameConfig = {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
     width: 720,
-    height: 1280
+    height: 1280,
+    expandParent: true,
+    resizeInterval: 100
   },
   physics: {
     default: 'arcade',
@@ -30,5 +32,9 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 window.addEventListener('DOMContentLoaded', () => {
-  new Phaser.Game(config);
+  const game = new Phaser.Game(config);
+  const refreshScale = () => game.scale.refresh();
+  window.addEventListener('resize', refreshScale);
+  window.addEventListener('orientationchange', () => setTimeout(refreshScale, 120));
+  window.visualViewport?.addEventListener('resize', refreshScale);
 });
