@@ -178,22 +178,22 @@ export class HomeScene extends Phaser.Scene {
 
     // Lv badge tucked at bottom of avatar
     g.fillStyle(0xf59e0b, 1);
-    g.fillRoundedRect(30, 76, 52, 20, 10);
-    this.add.text(56, 86, `Lv.${this.progression.current_level}`, {
+    g.fillRoundedRect(24, 76, 64, 24, 12);
+    this.add.text(56, 88, `Lv.${this.progression.current_level}`, {
       fontFamily: 'sans-serif',
-      fontSize: '12px',
+      fontSize: '15px',
       fontStyle: 'bold',
       color: '#1e1b18'
     }).setOrigin(0.5);
 
     // Lives / Energy Pill
     g.fillStyle(0x161f30, 0.95);
-    g.fillRoundedRect(108, 30, 152, 52, 26);
+    g.fillRoundedRect(104, 27, 154, 58, 29);
     g.lineStyle(1.5, 0x2a3854, 1);
-    g.strokeRoundedRect(108, 30, 152, 52, 26);
-    this.energyText = this.add.text(184, 56, '⚡ 5', {
+    g.strokeRoundedRect(104, 27, 154, 58, 29);
+    this.energyText = this.add.text(181, 56, '⚡ 5', {
       fontFamily: 'sans-serif',
-      fontSize: '19px',
+      fontSize: '22px',
       fontStyle: 'bold',
       color: '#00f5d4'
     }).setOrigin(0.5);
@@ -201,62 +201,62 @@ export class HomeScene extends Phaser.Scene {
 
     // Coins Pill
     g.fillStyle(0x161f30, 0.95);
-    g.fillRoundedRect(276, 30, 210, 52, 26);
+    g.fillRoundedRect(272, 27, 214, 58, 29);
     g.lineStyle(1.5, 0x2a3854, 1);
-    g.strokeRoundedRect(276, 30, 210, 52, 26);
-    this.add.text(306, 56, '🪙', { fontSize: '22px' }).setOrigin(0.5);
-    this.coinsText = this.add.text(378, 56, this.meta.coins.toLocaleString('en-US'), {
+    g.strokeRoundedRect(272, 27, 214, 58, 29);
+    this.add.text(304, 56, '🪙', { fontSize: '25px' }).setOrigin(0.5);
+    this.coinsText = this.add.text(376, 56, this.meta.coins.toLocaleString('en-US'), {
       fontFamily: 'sans-serif',
-      fontSize: '20px',
+      fontSize: '23px',
       fontStyle: 'bold',
       color: '#ffffff'
     }).setOrigin(0.5);
     g.fillStyle(0x00e5be, 1);
-    g.fillCircle(460, 56, 15);
-    this.add.text(460, 55, '+', { fontSize: '19px', fontStyle: 'bold', color: '#072a23' }).setOrigin(0.5);
+    g.fillCircle(460, 56, 17);
+    this.add.text(460, 55, '+', { fontSize: '22px', fontStyle: 'bold', color: '#072a23' }).setOrigin(0.5);
 
     // Stars Pill
     g.fillStyle(0x161f30, 0.95);
-    g.fillRoundedRect(502, 30, 198, 52, 26);
+    g.fillRoundedRect(500, 27, 202, 58, 29);
     g.lineStyle(1.5, 0x2a3854, 1);
-    g.strokeRoundedRect(502, 30, 198, 52, 26);
-    this.add.text(532, 56, '⭐', { fontSize: '22px' }).setOrigin(0.5);
+    g.strokeRoundedRect(500, 27, 202, 58, 29);
+    this.add.text(532, 56, '⭐', { fontSize: '25px' }).setOrigin(0.5);
     this.starsText = this.add.text(598, 56, `${this.meta.stars}`, {
       fontFamily: 'sans-serif',
-      fontSize: '20px',
+      fontSize: '23px',
       fontStyle: 'bold',
       color: '#ffffff'
     }).setOrigin(0.5);
     g.fillStyle(0x00e5be, 1);
-    g.fillCircle(674, 56, 15);
-    this.add.text(674, 55, '+', { fontSize: '19px', fontStyle: 'bold', color: '#072a23' }).setOrigin(0.5);
+    g.fillCircle(674, 56, 17);
+    this.add.text(674, 55, '+', { fontSize: '22px', fontStyle: 'bold', color: '#072a23' }).setOrigin(0.5);
   }
 
   private buildTitle() {
     const g = this.add.graphics();
     g.fillStyle(0x162238, 1);
-    g.fillRoundedRect(175, 114, 370, 34, 17);
+    g.fillRoundedRect(155, 112, 410, 40, 20);
     g.lineStyle(1.5, 0x2b3e5e, 1);
-    g.strokeRoundedRect(175, 114, 370, 34, 17);
+    g.strokeRoundedRect(155, 112, 410, 40, 20);
 
-    this.add.text(360, 131, '❄️  FROST SEASON CHAPTER 2  ✨', {
+    this.add.text(360, 132, '❄️  FROST SEASON CHAPTER 2  ✨', {
       fontFamily: 'sans-serif',
-      fontSize: '14px',
+      fontSize: '17px',
       fontStyle: 'bold',
       color: '#a8dadc'
     }).setOrigin(0.5);
 
-    this.add.text(360, 190, 'BALL SORT', {
+    this.add.text(360, 192, 'BALL SORT', {
       fontFamily: 'sans-serif',
-      fontSize: '56px',
+      fontSize: '60px',
       fontStyle: 'bold',
       color: '#3ef2dc'
     }).setOrigin(0.5);
 
-    const questCont = this.add.container(360, 236);
+    const questCont = this.add.container(360, 240);
     const qLabel = this.add.text(0, 0, '★   Q U E S T   ★', {
       fontFamily: 'sans-serif',
-      fontSize: '20px',
+      fontSize: '23px',
       fontStyle: 'bold',
       color: '#ffd166'
     }).setOrigin(0.5);
@@ -264,10 +264,10 @@ export class HomeScene extends Phaser.Scene {
     if (this.quests && this.quests.hasClaimable()) {
       const dot = this.add.graphics();
       dot.fillStyle(0xff4757, 1);
-      dot.fillCircle(104, -8, 7);
+      dot.fillCircle(116, -8, 8);
       questCont.add(dot);
     }
-    questCont.setSize(220, 32).setInteractive({ useHandCursor: true });
+    questCont.setSize(260, 44).setInteractive({ useHandCursor: true });
     questCont.on('pointerdown', () => this.showDailyQuestsModal());
   }
 
@@ -475,26 +475,26 @@ export class HomeScene extends Phaser.Scene {
     const playBtn = this.add.container(192, 696);
     const pBg = this.add.graphics();
     pBg.fillStyle(0x009e82, 1);
-    pBg.fillRoundedRect(-156, -44, 312, 92, 20);
+    pBg.fillRoundedRect(-162, -50, 324, 104, 22);
     pBg.fillStyle(0x1cf2c9, 1);
-    pBg.fillRoundedRect(-156, -48, 312, 86, 20);
+    pBg.fillRoundedRect(-162, -54, 324, 98, 22);
     playBtn.add(pBg);
 
-    const playTitle = this.add.text(-132, -16, `▶  LEVEL ${this.progression.current_level}`, {
+    const playTitle = this.add.text(-136, -18, `▶  LEVEL ${this.progression.current_level}`, {
       fontFamily: 'sans-serif',
-      fontSize: '24px',
+      fontSize: '27px',
       fontStyle: 'bold',
       color: '#062620'
     }).setOrigin(0, 0.5);
-    const playSub = this.add.text(-132, 14, `Difficulty: ${diffStr}`, {
+    const playSub = this.add.text(-136, 16, `Difficulty: ${diffStr}`, {
       fontFamily: 'sans-serif',
-      fontSize: '14px',
+      fontSize: '17px',
       fontStyle: 'bold',
       color: '#0a4a3f'
     }).setOrigin(0, 0.5);
 
     playBtn.add([playTitle, playSub]);
-    playBtn.setSize(312, 92).setInteractive({ useHandCursor: true });
+    playBtn.setSize(324, 104).setInteractive({ useHandCursor: true });
     playBtn.on('pointerdown', () => {
       this.soundMgr.playSelect();
       this.tryLaunchGame(this.progression.current_level);
@@ -507,46 +507,46 @@ export class HomeScene extends Phaser.Scene {
     const dailyBtn = this.add.container(528, 696);
     const dBg = this.add.graphics();
     dBg.fillStyle(dailyDone ? 0x2b3a4a : 0xc59225, 1);
-    dBg.fillRoundedRect(-156, -44, 312, 92, 20);
+    dBg.fillRoundedRect(-162, -50, 324, 104, 22);
     dBg.fillStyle(dailyDone ? 0x3b4d63 : 0xf6d365, 1);
-    dBg.fillRoundedRect(-156, -48, 312, 86, 20);
+    dBg.fillRoundedRect(-162, -54, 324, 98, 22);
     dailyBtn.add(dBg);
 
-    const dailyTitle = this.add.text(-132, -16, dailyDone ? '📅  DAILY  ✅' : '📅  DAILY', {
+    const dailyTitle = this.add.text(-136, -18, dailyDone ? '📅  DAILY  ✅' : '📅  DAILY', {
       fontFamily: 'sans-serif',
-      fontSize: '24px',
+      fontSize: '27px',
       fontStyle: 'bold',
       color: dailyDone ? '#00f5d4' : '#3b2606'
     }).setOrigin(0, 0.5);
-    const dailySub = this.add.text(-132, 14, dailyDone ? `Completed (${today})` : `New every day (+50 🪙)`, {
+    const dailySub = this.add.text(-136, 16, dailyDone ? `Completed (${today})` : `New every day (+50 🪙)`, {
       fontFamily: 'sans-serif',
-      fontSize: '14px',
+      fontSize: '17px',
       fontStyle: 'bold',
       color: dailyDone ? '#cbd5e1' : '#5c3c09'
     }).setOrigin(0, 0.5);
 
     dailyBtn.add([dailyTitle, dailySub]);
-    dailyBtn.setSize(312, 92).setInteractive({ useHandCursor: true });
+    dailyBtn.setSize(324, 104).setInteractive({ useHandCursor: true });
     dailyBtn.on('pointerdown', () => {
       this.soundMgr.playSelect();
       this.tryLaunchGame(15, today);
     });
 
     // 3. Secondary Wide Button: LEVEL MAP
-    const mapBtn = this.add.container(360, 788);
+    const mapBtn = this.add.container(360, 798);
     const mBg = this.add.graphics();
     mBg.fillStyle(0x161f30, 1);
-    mBg.fillRoundedRect(-324, -26, 648, 52, 16);
+    mBg.fillRoundedRect(-328, -32, 656, 64, 18);
     mBg.lineStyle(1.5, 0x283652, 1);
-    mBg.strokeRoundedRect(-324, -26, 648, 52, 16);
+    mBg.strokeRoundedRect(-328, -32, 656, 64, 18);
     const mTxt = this.add.text(0, 0, '🧭  VIEW LEVEL MAP', {
       fontFamily: 'sans-serif',
-      fontSize: '17px',
+      fontSize: '20px',
       fontStyle: 'bold',
       color: '#e2e8f0'
     }).setOrigin(0.5);
     mapBtn.add([mBg, mTxt]);
-    mapBtn.setSize(648, 52).setInteractive({ useHandCursor: true });
+    mapBtn.setSize(656, 64).setInteractive({ useHandCursor: true });
     mapBtn.on('pointerdown', () => {
       this.soundMgr.playSelect();
       this.scene.start('MapScene');
@@ -578,25 +578,25 @@ export class HomeScene extends Phaser.Scene {
       const cont = this.add.container(sb.x, sb.y);
       const bg = this.add.graphics();
       bg.fillStyle(0x161f30, 0.96);
-      bg.fillCircle(0, 0, 30);
-      bg.lineStyle(2, sb.badgeCol, 0.85);
-      bg.strokeCircle(0, 0, 30);
+      bg.fillCircle(0, 0, 38);
+      bg.lineStyle(2.5, sb.badgeCol, 0.88);
+      bg.strokeCircle(0, 0, 38);
       cont.add(bg);
 
-      const ic = this.add.text(0, -2, sb.icon, { fontSize: '26px' }).setOrigin(0.5);
-      const lb = this.add.text(0, 40, sb.label, {
+      const ic = this.add.text(0, -2, sb.icon, { fontSize: '32px' }).setOrigin(0.5);
+      const lb = this.add.text(0, 48, sb.label, {
         fontFamily: 'sans-serif',
-        fontSize: '12px',
+        fontSize: '16px',
         fontStyle: 'bold',
         color: '#a8dadc'
       }).setOrigin(0.5);
       cont.add([ic, lb]);
 
       // Small notification dot
-      const dot = this.add.circle(21, -21, 6, sb.badgeCol, 1);
+      const dot = this.add.circle(26, -26, 7, sb.badgeCol, 1);
       cont.add(dot);
 
-      cont.setSize(64, 64).setInteractive({ useHandCursor: true });
+      cont.setSize(88, 96).setInteractive({ useHandCursor: true });
       cont.on('pointerdown', () => {
         this.soundMgr.playSelect();
         sb.action();
@@ -1074,13 +1074,13 @@ export class HomeScene extends Phaser.Scene {
   private buildLeagueBanner() {
     const g = this.add.graphics();
     g.fillStyle(0x161f30, 1);
-    g.fillRoundedRect(32, 876, 656, 76, 18);
+    g.fillRoundedRect(32, 876, 656, 84, 20);
     g.lineStyle(1.5, 0x283652, 1);
-    g.strokeRoundedRect(32, 876, 656, 76, 18);
+    g.strokeRoundedRect(32, 876, 656, 84, 20);
 
-    this.add.text(360, 914, `🔥 Win Streak: ${this.meta.winStreak}   ·   🏆 Best: ${this.meta.bestStreak}   ·   ⭐ Stars: ${this.meta.stars}`, {
+    this.add.text(360, 918, `🔥 Win Streak: ${this.meta.winStreak}   ·   🏆 Best: ${this.meta.bestStreak}   ·   ⭐ Stars: ${this.meta.stars}`, {
       fontFamily: 'sans-serif',
-      fontSize: '17px',
+      fontSize: '20px',
       fontStyle: 'bold',
       color: '#ffd166'
     }).setOrigin(0.5);
@@ -1090,9 +1090,9 @@ export class HomeScene extends Phaser.Scene {
     const extraY = Math.max(0, this.scale.height - 1280);
     const g = this.add.graphics();
     g.fillStyle(0x0f1624, 0.98);
-    g.fillRoundedRect(16, 1134 + extraY, 688, 120, 26);
+    g.fillRoundedRect(14, 1122 + extraY, 692, 134, 28);
     g.lineStyle(1.5, 0x25324d, 1);
-    g.strokeRoundedRect(16, 1134 + extraY, 688, 120, 26);
+    g.strokeRoundedRect(14, 1122 + extraY, 692, 134, 28);
 
     const tabs: { id: string; x: number; icon: string; label: string; action: () => void }[] = [
       { id: 'shop', x: 90, icon: '🏪', label: 'Shop', action: () => this.showSkinSelectorModal() },
@@ -1104,25 +1104,25 @@ export class HomeScene extends Phaser.Scene {
 
     tabs.forEach(t => {
       const isAct = t.id === activeTab;
-      const tc = this.add.container(t.x, 1194 + extraY);
+      const tc = this.add.container(t.x, 1189 + extraY);
       if (isAct) {
         const actBg = this.add.graphics();
         actBg.fillStyle(0x1c283d, 1);
-        actBg.fillRoundedRect(-50, -56, 100, 106, 20);
+        actBg.fillRoundedRect(-58, -60, 116, 118, 22);
         actBg.fillStyle(0x00e5be, 1);
-        actBg.fillCircle(0, -24, 28);
+        actBg.fillCircle(0, -24, 33);
         tc.add(actBg);
       }
 
-      const ic = this.add.text(0, isAct ? -24 : -14, t.icon, { fontSize: isAct ? '26px' : '24px' }).setOrigin(0.5);
-      const lb = this.add.text(0, 28, t.label, {
+      const ic = this.add.text(0, isAct ? -24 : -14, t.icon, { fontSize: isAct ? '32px' : '30px' }).setOrigin(0.5);
+      const lb = this.add.text(0, 32, t.label, {
         fontFamily: 'sans-serif',
-        fontSize: '14px',
+        fontSize: '17px',
         fontStyle: 'bold',
         color: isAct ? '#ffffff' : '#8b9ab0'
       }).setOrigin(0.5);
       tc.add([ic, lb]);
-      tc.setSize(100, 100).setInteractive({ useHandCursor: true });
+      tc.setSize(120, 120).setInteractive({ useHandCursor: true });
       tc.on('pointerdown', () => {
         this.soundMgr.playSelect();
         t.action();

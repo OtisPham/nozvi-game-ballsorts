@@ -350,9 +350,9 @@ export class GameScene extends Phaser.Scene {
     if (this.hudBarBg) {
       this.hudBarBg.clear();
       this.hudBarBg.fillStyle(theme.hudBg, 0.96);
-      this.hudBarBg.fillRoundedRect(16, 16, 688, 84, 18);
+      this.hudBarBg.fillRoundedRect(14, 14, 692, 92, 20);
       this.hudBarBg.lineStyle(2.5, theme.accent, 0.72);
-      this.hudBarBg.strokeRoundedRect(16, 16, 688, 84, 18);
+      this.hudBarBg.strokeRoundedRect(14, 14, 692, 92, 20);
     }
     this.updateSeasonalDecor(theme.id);
   }
@@ -736,7 +736,7 @@ export class GameScene extends Phaser.Scene {
     const row2Cols = isTwoRows ? numCols - row1Cols : 0;
 
     const W = 720;
-    const boardTop = 196;
+    const boardTop = 212;
     const boardBottom = 1130 + Math.max(0, this.scale.height - 1280);
     const availH = boardBottom - boardTop;
 
@@ -1356,62 +1356,56 @@ export class GameScene extends Phaser.Scene {
     const theme = this.meta.getTheme();
     this.hudBarBg = this.add.graphics();
     this.hudBarBg.fillStyle(theme.hudBg, 0.96);
-    this.hudBarBg.fillRoundedRect(16, 16, 688, 84, 18);
+    this.hudBarBg.fillRoundedRect(14, 14, 692, 92, 20);
     this.hudBarBg.lineStyle(2.5, theme.accent, 0.72);
-    this.hudBarBg.strokeRoundedRect(16, 16, 688, 84, 18);
+    this.hudBarBg.strokeRoundedRect(14, 14, 692, 92, 20);
     this.hudContainer.add(this.hudBarBg);
 
-    this.levelText = this.add.text(36, 42, 'LEVEL 1', {
+    this.levelText = this.add.text(32, 44, 'LEVEL 1', {
       fontFamily: 'sans-serif',
-      fontSize: '25px',
+      fontSize: '27px',
       fontStyle: 'bold',
       color: '#ffffff'
     });
     this.hudContainer.add(this.levelText);
 
     // Progress counter
-    this.progressText = this.add.text(215, 43, '🎯 0/3', {
+    this.progressText = this.add.text(204, 45, '🎯 0/3', {
       fontFamily: 'sans-serif',
-      fontSize: '22px',
+      fontSize: '24px',
       color: '#00f5d4'
     });
     this.hudContainer.add(this.progressText);
 
     // Streak & Coins
-    this.streakText = this.add.text(340, 43, '🔥0', {
+    this.streakText = this.add.text(326, 46, '🔥0', {
       fontFamily: 'sans-serif',
-      fontSize: '20px',
+      fontSize: '22px',
       color: '#ffaa00'
     });
     this.hudContainer.add(this.streakText);
 
-    this.coinsText = this.add.text(405, 43, '💰0', {
+    this.coinsText = this.add.text(392, 46, '💰0', {
       fontFamily: 'sans-serif',
-      fontSize: '20px',
+      fontSize: '22px',
       color: '#ffd166'
     });
     this.hudContainer.add(this.coinsText);
 
-    // Direct Skin Selector Button (🎨)
-    const skinBtn = this.add.text(490, 42, '🎨', { fontSize: '24px' })
-      .setInteractive({ useHandCursor: true });
-    skinBtn.on('pointerdown', () => this.showSkinSelectorModal());
-    this.hudContainer.add(skinBtn);
-
-    const helpBtn = this.add.text(542, 42, '❓', { fontSize: '24px' })
-      .setInteractive({ useHandCursor: true });
-    helpBtn.on('pointerdown', () => this.showHowToPlayModal());
-    this.hudContainer.add(helpBtn);
-
-    const dbgBtn = this.add.text(596, 42, '🛠️', { fontSize: '24px' })
-      .setInteractive({ useHandCursor: true });
-    dbgBtn.on('pointerdown', () => this.showDebugModal());
-    this.hudContainer.add(dbgBtn);
-
-    const setBtn = this.add.text(650, 42, '⚙️', { fontSize: '24px' })
-      .setInteractive({ useHandCursor: true });
-    setBtn.on('pointerdown', () => this.showSettingsModal());
-    this.hudContainer.add(setBtn);
+    const hudIconBtns = [
+      { x: 492, icon: '🎨', onClick: () => this.showSkinSelectorModal() },
+      { x: 548, icon: '❓', onClick: () => this.showHowToPlayModal() },
+      { x: 604, icon: '🛠️', onClick: () => this.showDebugModal() },
+      { x: 660, icon: '⚙️', onClick: () => this.showSettingsModal() }
+    ];
+    hudIconBtns.forEach(hb => {
+      const btn = this.add.container(hb.x, 60);
+      const ic = this.add.text(0, 0, hb.icon, { fontSize: '30px' }).setOrigin(0.5);
+      btn.add(ic);
+      btn.setSize(52, 64).setInteractive({ useHandCursor: true });
+      btn.on('pointerdown', hb.onClick);
+      this.hudContainer.add(btn);
+    });
 
     this.buildBottomBar();
   }
@@ -1496,10 +1490,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildBottomBar() {
-    // Placed right below Top Header Bar (y = 140) as compact icon buttons with top-right count badges
-    const actionY = 140;
-    const btnW = 96;
-    const btnH = 56;
+    // Placed right below Top Header Bar (y = 156) as larger mobile-friendly icon buttons
+    const actionY = 156;
+    const btnW = 128;
+    const btnH = 72;
     const halfW = btnW / 2;
     const halfH = btnH / 2;
 
@@ -1516,31 +1510,31 @@ export class GameScene extends Phaser.Scene {
       const cont = this.add.container(x, actionY).setDepth(20);
       const bg = this.add.graphics();
       bg.fillStyle(fillColor, 0.94);
-      bg.fillRoundedRect(-halfW, -halfH, btnW, btnH, 16);
+      bg.fillRoundedRect(-halfW, -halfH, btnW, btnH, 18);
       bg.lineStyle(2, borderColor, borderAlpha);
-      bg.strokeRoundedRect(-halfW, -halfH, btnW, btnH, 16);
+      bg.strokeRoundedRect(-halfW, -halfH, btnW, btnH, 18);
 
-      const iconTxt = this.add.text(0, -6, icon, {
+      const iconTxt = this.add.text(0, -10, icon, {
         fontFamily: 'sans-serif',
-        fontSize: '23px'
+        fontSize: '28px'
       }).setOrigin(0.5);
 
-      const lblTxt = this.add.text(0, 16, label, {
+      const lblTxt = this.add.text(0, 20, label, {
         fontFamily: 'sans-serif',
-        fontSize: '11px',
+        fontSize: '15px',
         fontStyle: 'bold',
         color: '#dbe4f0'
       }).setOrigin(0.5);
 
       const badgeBg = this.add.graphics();
       badgeBg.fillStyle(badgeBgColor, 1);
-      badgeBg.fillCircle(halfW - 8, -halfH + 4, 13);
+      badgeBg.fillCircle(halfW - 10, -halfH + 6, 15);
       badgeBg.lineStyle(2, 0x0f172a, 1);
-      badgeBg.strokeCircle(halfW - 8, -halfH + 4, 13);
+      badgeBg.strokeCircle(halfW - 10, -halfH + 6, 15);
 
-      const badgeText = this.add.text(halfW - 8, -halfH + 4, '0', {
+      const badgeText = this.add.text(halfW - 10, -halfH + 6, '0', {
         fontFamily: 'sans-serif',
-        fontSize: '13px',
+        fontSize: '15px',
         fontStyle: 'bold',
         color: '#ffffff'
       }).setOrigin(0.5);
@@ -1551,17 +1545,17 @@ export class GameScene extends Phaser.Scene {
       return { container: cont, badgeText };
     };
 
-    const undoBtn = createActionBtn(180, '↩', 'Undo', CORE_UI_COLORS.btnUndoBg, 0xffffff, 0.3, 0x475569, () => this.handleUndo());
+    const undoBtn = createActionBtn(126, '↩', 'Undo', CORE_UI_COLORS.btnUndoBg, 0xffffff, 0.3, 0x475569, () => this.handleUndo());
     this.undoBtnText = undoBtn.badgeText;
 
-    const hintBtn = createActionBtn(300, '💡', 'Hint', CORE_UI_COLORS.btnHintBg, CORE_UI_COLORS.btnHintBorder, 0.85, 0x0284c7, () => this.handleHint());
+    const hintBtn = createActionBtn(282, '💡', 'Hint', CORE_UI_COLORS.btnHintBg, CORE_UI_COLORS.btnHintBorder, 0.85, 0x0284c7, () => this.handleHint());
     this.hintBtnText = hintBtn.badgeText;
 
-    const tubeBtn = createActionBtn(420, '🧪', 'Tube', CORE_UI_COLORS.btnExtraTubeBg, CORE_UI_COLORS.btnExtraTubeBorder, 0.85, 0x16a34a, () => this.handleExtraTube());
+    const tubeBtn = createActionBtn(438, '🧪', 'Tube', CORE_UI_COLORS.btnExtraTubeBg, CORE_UI_COLORS.btnExtraTubeBorder, 0.85, 0x16a34a, () => this.handleExtraTube());
     this.extraTubeBtn = tubeBtn.container;
     this.extraTubeBtnText = tubeBtn.badgeText;
 
-    const shuffleBtn = createActionBtn(540, '🔀', 'Shuffle', 0x6d28d9, 0xa78bfa, 0.85, 0x7c3aed, () => this.handleShuffle());
+    const shuffleBtn = createActionBtn(594, '🔀', 'Shuffle', 0x6d28d9, 0xa78bfa, 0.85, 0x7c3aed, () => this.handleShuffle());
     this.shuffleBtnText = shuffleBtn.badgeText;
   }
 

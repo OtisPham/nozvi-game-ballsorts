@@ -367,38 +367,38 @@ export class MapScene extends Phaser.Scene {
     const extraY = Math.max(0, this.scale.height - 1280);
     const g = this.add.graphics();
     g.fillStyle(0x151e2e, 0.96);
-    g.fillRoundedRect(24, 1036 + extraY, 672, 86, 20);
+    g.fillRoundedRect(20, 1014 + extraY, 680, 98, 22);
     g.lineStyle(1.5, 0x2a3854, 1);
-    g.strokeRoundedRect(24, 1036 + extraY, 672, 86, 20);
+    g.strokeRoundedRect(20, 1014 + extraY, 680, 98, 22);
 
     const outfit = this.meta.getTheme().id === 'christmas' ? 'winter' : 'default';
-    new CapybaraMascot(this, 62, 1110 + extraY, 68, 12, outfit);
+    new CapybaraMascot(this, 62, 1094 + extraY, 72, 12, outfit);
 
-    this.stageTitleTxt = this.add.text(104, 1064 + extraY, '', {
+    this.stageTitleTxt = this.add.text(104, 1046 + extraY, '', {
       fontFamily: 'sans-serif',
-      fontSize: '22px',
+      fontSize: '25px',
       fontStyle: 'bold',
       color: '#ffffff'
     }).setOrigin(0, 0.5);
 
-    this.stageSubTxt = this.add.text(104, 1094 + extraY, '', {
+    this.stageSubTxt = this.add.text(104, 1080 + extraY, '', {
       fontFamily: 'sans-serif',
-      fontSize: '14px',
+      fontSize: '17px',
       color: '#a8dadc'
     }).setOrigin(0, 0.5);
 
-    const playBtn = this.add.container(586, 1079 + extraY);
+    const playBtn = this.add.container(586, 1063 + extraY);
     const pBg = this.add.graphics();
     pBg.fillStyle(0x00e5be, 1);
-    pBg.fillRoundedRect(-86, -28, 172, 56, 16);
+    pBg.fillRoundedRect(-94, -32, 188, 64, 18);
     const pTxt = this.add.text(0, 0, '▶  PLAY', {
       fontFamily: 'sans-serif',
-      fontSize: '20px',
+      fontSize: '23px',
       fontStyle: 'bold',
       color: '#062620'
     }).setOrigin(0.5);
     playBtn.add([pBg, pTxt]);
-    playBtn.setSize(172, 56).setInteractive({ useHandCursor: true });
+    playBtn.setSize(188, 64).setInteractive({ useHandCursor: true });
     playBtn.on('pointerdown', () => {
       this.soundMgr.playSelect();
       this.scene.start('GameScene', { level: this.selectedStage });
@@ -423,9 +423,9 @@ export class MapScene extends Phaser.Scene {
     const extraY = Math.max(0, this.scale.height - 1280);
     const g = this.add.graphics();
     g.fillStyle(0x0f1624, 0.98);
-    g.fillRoundedRect(16, 1134 + extraY, 688, 120, 26);
+    g.fillRoundedRect(14, 1122 + extraY, 692, 134, 28);
     g.lineStyle(1.5, 0x25324d, 1);
-    g.strokeRoundedRect(16, 1134 + extraY, 688, 120, 26);
+    g.strokeRoundedRect(14, 1122 + extraY, 692, 134, 28);
 
     const tabs = [
       { id: 'home', x: 90, icon: '🏠', label: 'Home', action: () => this.scene.start('HomeScene') },
@@ -437,25 +437,25 @@ export class MapScene extends Phaser.Scene {
 
     tabs.forEach(t => {
       const isAct = t.id === 'map';
-      const tc = this.add.container(t.x, 1194 + extraY);
+      const tc = this.add.container(t.x, 1189 + extraY);
       if (isAct) {
         const actBg = this.add.graphics();
         actBg.fillStyle(0x1c283d, 1);
-        actBg.fillRoundedRect(-50, -56, 100, 106, 20);
+        actBg.fillRoundedRect(-58, -60, 116, 118, 22);
         actBg.fillStyle(0x00e5be, 1);
-        actBg.fillCircle(0, -24, 28);
+        actBg.fillCircle(0, -24, 33);
         tc.add(actBg);
       }
 
-      const ic = this.add.text(0, isAct ? -24 : -14, t.icon, { fontSize: isAct ? '26px' : '24px' }).setOrigin(0.5);
-      const lb = this.add.text(0, 28, t.label, {
+      const ic = this.add.text(0, isAct ? -24 : -14, t.icon, { fontSize: isAct ? '32px' : '30px' }).setOrigin(0.5);
+      const lb = this.add.text(0, 32, t.label, {
         fontFamily: 'sans-serif',
-        fontSize: '14px',
+        fontSize: '17px',
         fontStyle: 'bold',
         color: isAct ? '#ffffff' : '#8b9ab0'
       }).setOrigin(0.5);
       tc.add([ic, lb]);
-      tc.setSize(100, 100).setInteractive({ useHandCursor: true });
+      tc.setSize(120, 120).setInteractive({ useHandCursor: true });
       tc.on('pointerdown', () => {
         this.soundMgr.playSelect();
         t.action();
