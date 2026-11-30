@@ -7,6 +7,13 @@ import { GameScene } from './scenes/GameScene';
 
 const { RigbyPlugin } = rigbyPhaser(Phaser);
 
+const BASE_WIDTH = 720;
+const BASE_HEIGHT = 1280;
+const aspect = window.innerHeight / Math.max(1, window.innerWidth);
+const dynamicHeight = aspect > BASE_HEIGHT / BASE_WIDTH
+  ? Math.min(1720, Math.round(BASE_WIDTH * aspect))
+  : BASE_HEIGHT;
+
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: 'game-container',
@@ -17,8 +24,8 @@ const config: Phaser.Types.Core.GameConfig = {
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
-    width: 720,
-    height: 1280,
+    width: BASE_WIDTH,
+    height: dynamicHeight,
     expandParent: true,
     resizeInterval: 100
   },

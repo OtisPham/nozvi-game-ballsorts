@@ -38,12 +38,24 @@ export class HomeScene extends Phaser.Scene {
 
     this.cameras.main.setBackgroundColor(0x0c111d);
 
+    const extraY = Math.max(0, this.scale.height - 1280);
+    const midShift = Math.round(extraY * 0.42);
+
     this.buildTopBar();
+    const topBarCount = this.children.list.length;
     this.buildTitle();
     this.buildSideIcons();
     this.buildShowcaseCard();
     this.buildPlaySection();
     this.buildLeagueBanner();
+    if (midShift > 0) {
+      for (let i = topBarCount; i < this.children.list.length; i++) {
+        const obj = this.children.list[i] as any;
+        if (typeof obj.y === 'number') {
+          obj.y += midShift;
+        }
+      }
+    }
     this.buildBottomNav('play');
 
     this.time.addEvent({
@@ -65,10 +77,10 @@ export class HomeScene extends Phaser.Scene {
       this.activeModal.destroy();
       this.activeModal = null;
     }
-    const m = this.add.container(360, 640).setDepth(1500);
+    const m = this.add.container(360, this.scale.height / 2).setDepth(1500);
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.88);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x1b2232, 0.98);
     bg.fillRoundedRect(-260, -190, 520, 380, 24);
     bg.lineStyle(2.5, 0xff5400, 0.9);
@@ -264,10 +276,10 @@ export class HomeScene extends Phaser.Scene {
       this.activeModal.destroy();
       this.activeModal = null;
     }
-    const m = this.add.container(360, 640).setDepth(1000);
+    const m = this.add.container(360, this.scale.height / 2).setDepth(1000);
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.84);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x161f30, 0.98);
     bg.fillRoundedRect(-295, -280, 590, 560, 24);
     bg.lineStyle(2, 0xffd166, 0.85);
@@ -602,10 +614,10 @@ export class HomeScene extends Phaser.Scene {
     const activeCurrency: 'snowflake' | 'yuzu' = isWinter ? 'snowflake' : 'yuzu';
     const visibleItems = GIFT_SHOP_ITEMS.filter(it => it.currency === activeCurrency);
 
-    const m = this.add.container(360, 640).setDepth(1200);
+    const m = this.add.container(360, this.scale.height / 2).setDepth(1200);
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.82);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x161b26, 0.98);
     bg.fillRoundedRect(-300, -310, 600, 620, 26);
     bg.lineStyle(2.5, 0x00f5d4, 0.8);
@@ -718,10 +730,10 @@ export class HomeScene extends Phaser.Scene {
       this.meta.extraSpinsToday = 0;
     }
 
-    const m = this.add.container(360, 640).setDepth(1200);
+    const m = this.add.container(360, this.scale.height / 2).setDepth(1200);
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.84);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x161b26, 0.98);
     bg.fillRoundedRect(-295, -395, 590, 790, 28);
     bg.lineStyle(2.5, 0xf6d365, 0.85);
@@ -887,7 +899,7 @@ export class HomeScene extends Phaser.Scene {
       const rewardOverlay = this.add.container(0, 0);
       const dim = this.add.graphics();
       dim.fillStyle(0x000000, 0.8);
-      dim.fillRect(-360, -640, 720, 1280);
+      dim.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
       rewardOverlay.add(dim);
 
       const card = this.add.container(0, -20);
@@ -1075,11 +1087,12 @@ export class HomeScene extends Phaser.Scene {
   }
 
   private buildBottomNav(activeTab: 'shop' | 'events' | 'play' | 'map' | 'settings') {
+    const extraY = Math.max(0, this.scale.height - 1280);
     const g = this.add.graphics();
     g.fillStyle(0x0f1624, 0.98);
-    g.fillRoundedRect(16, 1134, 688, 120, 26);
+    g.fillRoundedRect(16, 1134 + extraY, 688, 120, 26);
     g.lineStyle(1.5, 0x25324d, 1);
-    g.strokeRoundedRect(16, 1134, 688, 120, 26);
+    g.strokeRoundedRect(16, 1134 + extraY, 688, 120, 26);
 
     const tabs: { id: string; x: number; icon: string; label: string; action: () => void }[] = [
       { id: 'shop', x: 90, icon: '🏪', label: 'Shop', action: () => this.showSkinSelectorModal() },
@@ -1091,7 +1104,7 @@ export class HomeScene extends Phaser.Scene {
 
     tabs.forEach(t => {
       const isAct = t.id === activeTab;
-      const tc = this.add.container(t.x, 1194);
+      const tc = this.add.container(t.x, 1194 + extraY);
       if (isAct) {
         const actBg = this.add.graphics();
         actBg.fillStyle(0x1c283d, 1);
@@ -1122,11 +1135,11 @@ export class HomeScene extends Phaser.Scene {
       this.activeModal.destroy();
       this.activeModal = null;
     }
-    const m = this.add.container(360, 640);
+    const m = this.add.container(360, this.scale.height / 2);
     m.setDepth(500);
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.82);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x161b26, 0.98);
     bg.fillRoundedRect(-290, -390, 580, 780, 24);
     bg.lineStyle(3, CORE_UI_COLORS.gold, 0.8);
@@ -1191,11 +1204,11 @@ export class HomeScene extends Phaser.Scene {
       this.activeModal.destroy();
       this.activeModal = null;
     }
-    const m = this.add.container(360, 640);
+    const m = this.add.container(360, this.scale.height / 2);
     m.setDepth(500);
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.85);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x1b2232, 0.98);
     bg.fillRoundedRect(-260, -280, 520, 560, 26);
     bg.lineStyle(2.5, 0xff5400, 0.9);

@@ -737,7 +737,7 @@ export class GameScene extends Phaser.Scene {
 
     const W = 720;
     const boardTop = 196;
-    const boardBottom = 1130;
+    const boardBottom = 1130 + Math.max(0, this.scale.height - 1280);
     const availH = boardBottom - boardTop;
 
     const tubeW = Math.min(100, Math.floor((W - 80) / Math.max(row1Cols, row2Cols)));
@@ -1441,7 +1441,7 @@ export class GameScene extends Phaser.Scene {
     const moves = this.session.getAutoFinishMoves(8, 350);
     if (!moves) return;
 
-    const btn = this.add.container(360, 1140).setDepth(35);
+    const btn = this.add.container(360, this.scale.height - 140).setDepth(35);
     const bg = this.add.graphics();
     bg.fillStyle(0x00b894, 0.96);
     bg.fillRoundedRect(-145, -26, 290, 52, 26);
@@ -1658,11 +1658,11 @@ export class GameScene extends Phaser.Scene {
         ? '🔀  GET +1 SHUFFLE'
         : '🧪  GET +1 EXTRA TUBE';
     const adLabel = isHint ? 'HINT' : isShuffle ? 'SHUFFLE' : 'TUBE';
-    const m = this.add.container(360, 640).setDepth(1000);
+    const m = this.add.container(360, this.scale.height / 2).setDepth(1000);
 
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.82);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x1b2232, 0.98);
     bg.fillRoundedRect(-245, -215, 490, 430, 24);
     bg.lineStyle(2, 0x00f5d4, 0.8);
@@ -1849,10 +1849,10 @@ export class GameScene extends Phaser.Scene {
 
   private showHowToPlayModal() {
     this.closeModal();
-    const m = this.add.container(360, 640);
+    const m = this.add.container(360, this.scale.height / 2);
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.82);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x161b26, 0.98);
     bg.fillRoundedRect(-300, -450, 600, 900, 24);
     bg.lineStyle(3, 0x00bbf9, 0.8);
@@ -1924,10 +1924,10 @@ export class GameScene extends Phaser.Scene {
 
   private showLevelSelectModal() {
     this.closeModal();
-    const m = this.add.container(360, 640);
+    const m = this.add.container(360, this.scale.height / 2);
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.82);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x161b26, 0.98);
     bg.fillRoundedRect(-290, -400, 580, 800, 24);
     bg.lineStyle(2, 0x00f5d4, 0.7);
@@ -2025,13 +2025,13 @@ export class GameScene extends Phaser.Scene {
     StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
     this.updateHUD();
 
-    const m = this.add.container(360, 640);
+    const m = this.add.container(360, this.scale.height / 2);
     m.setDepth(1000);
 
     // Backdrop
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.82);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
 
     // Main Card Panel
     bg.fillStyle(0x1b2232, 0.98);
@@ -2220,13 +2220,13 @@ export class GameScene extends Phaser.Scene {
     StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
     this.updateHUD();
 
-    const m = this.add.container(360, 640);
+    const m = this.add.container(360, this.scale.height / 2);
     m.setDepth(1000);
 
     // Backdrop & Main Card
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.82);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x1b2232, 0.98);
     bg.fillRoundedRect(-265, -345, 530, 695, 28);
     bg.lineStyle(2, 0x323e57, 0.9);
@@ -2434,10 +2434,10 @@ export class GameScene extends Phaser.Scene {
 
   private showSkinSelectorModal() {
     this.closeModal();
-    const m = this.add.container(360, 640);
+    const m = this.add.container(360, this.scale.height / 2);
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.82);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x161b26, 0.98);
     bg.fillRoundedRect(-290, -390, 580, 780, 24);
     bg.lineStyle(3, 0xffd166, 0.8);
@@ -2513,13 +2513,13 @@ export class GameScene extends Phaser.Scene {
 
   private showSettingsModal() {
     this.closeModal();
-    const m = this.add.container(360, 640);
+    const m = this.add.container(360, this.scale.height / 2);
     m.setDepth(1000);
 
     // Backdrop & Compact Main Card
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.82);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x1b2232, 0.98);
     bg.fillRoundedRect(-255, -345, 510, 690, 26);
     bg.lineStyle(2, 0x323e57, 0.9);
@@ -2796,10 +2796,10 @@ export class GameScene extends Phaser.Scene {
 
   private showDebugModal() {
     this.closeModal();
-    const m = this.add.container(360, 640).setDepth(1000);
+    const m = this.add.container(360, this.scale.height / 2).setDepth(1000);
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.85);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x111620, 0.98);
     bg.fillRoundedRect(-280, -390, 560, 780, 24);
     bg.lineStyle(2, 0x00bbf9, 0.8);
@@ -2954,10 +2954,10 @@ export class GameScene extends Phaser.Scene {
 
   private showAdminLevelCheckerModal(scanSummary?: LevelAuditSummary) {
     this.closeModal();
-    const m = this.add.container(360, 640).setDepth(1000);
+    const m = this.add.container(360, this.scale.height / 2).setDepth(1000);
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.88);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x0f172a, 0.98);
     bg.fillRoundedRect(-310, -470, 620, 940, 24);
     bg.lineStyle(2, 0x2dd4bf, 0.85);
@@ -3191,12 +3191,12 @@ export class GameScene extends Phaser.Scene {
 
   private showOutOfLivesModal() {
     this.closeModal();
-    const m = this.add.container(360, 640);
+    const m = this.add.container(360, this.scale.height / 2);
     m.setDepth(1000);
 
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.85);
-    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x1b2232, 0.98);
     bg.fillRoundedRect(-260, -300, 520, 600, 26);
     bg.lineStyle(2.5, 0xff5400, 0.9);

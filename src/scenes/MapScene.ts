@@ -364,29 +364,30 @@ export class MapScene extends Phaser.Scene {
   }
 
   private buildStagePreviewBar() {
+    const extraY = Math.max(0, this.scale.height - 1280);
     const g = this.add.graphics();
     g.fillStyle(0x151e2e, 0.96);
-    g.fillRoundedRect(24, 1036, 672, 86, 20);
+    g.fillRoundedRect(24, 1036 + extraY, 672, 86, 20);
     g.lineStyle(1.5, 0x2a3854, 1);
-    g.strokeRoundedRect(24, 1036, 672, 86, 20);
+    g.strokeRoundedRect(24, 1036 + extraY, 672, 86, 20);
 
     const outfit = this.meta.getTheme().id === 'christmas' ? 'winter' : 'default';
-    new CapybaraMascot(this, 62, 1110, 68, 12, outfit);
+    new CapybaraMascot(this, 62, 1110 + extraY, 68, 12, outfit);
 
-    this.stageTitleTxt = this.add.text(104, 1064, '', {
+    this.stageTitleTxt = this.add.text(104, 1064 + extraY, '', {
       fontFamily: 'sans-serif',
       fontSize: '22px',
       fontStyle: 'bold',
       color: '#ffffff'
     }).setOrigin(0, 0.5);
 
-    this.stageSubTxt = this.add.text(104, 1094, '', {
+    this.stageSubTxt = this.add.text(104, 1094 + extraY, '', {
       fontFamily: 'sans-serif',
       fontSize: '14px',
       color: '#a8dadc'
     }).setOrigin(0, 0.5);
 
-    const playBtn = this.add.container(586, 1079);
+    const playBtn = this.add.container(586, 1079 + extraY);
     const pBg = this.add.graphics();
     pBg.fillStyle(0x00e5be, 1);
     pBg.fillRoundedRect(-86, -28, 172, 56, 16);
@@ -419,11 +420,12 @@ export class MapScene extends Phaser.Scene {
   }
 
   private buildBottomNav() {
+    const extraY = Math.max(0, this.scale.height - 1280);
     const g = this.add.graphics();
     g.fillStyle(0x0f1624, 0.98);
-    g.fillRoundedRect(16, 1134, 688, 120, 26);
+    g.fillRoundedRect(16, 1134 + extraY, 688, 120, 26);
     g.lineStyle(1.5, 0x25324d, 1);
-    g.strokeRoundedRect(16, 1134, 688, 120, 26);
+    g.strokeRoundedRect(16, 1134 + extraY, 688, 120, 26);
 
     const tabs = [
       { id: 'home', x: 90, icon: '🏠', label: 'Home', action: () => this.scene.start('HomeScene') },
@@ -435,7 +437,7 @@ export class MapScene extends Phaser.Scene {
 
     tabs.forEach(t => {
       const isAct = t.id === 'map';
-      const tc = this.add.container(t.x, 1194);
+      const tc = this.add.container(t.x, 1194 + extraY);
       if (isAct) {
         const actBg = this.add.graphics();
         actBg.fillStyle(0x1c283d, 1);
