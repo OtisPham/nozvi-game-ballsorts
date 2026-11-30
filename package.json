@@ -10,11 +10,14 @@
     "test": "node --loader ts-node/esm tests/run_tests.ts || tsx tests/run_tests.ts || node --import tsx tests/run_tests.ts"
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
     "phaser": "^3.88.2"
   },
   "devDependencies": {
+    "tsx": "^4.19.2",
     "typescript": "^5.7.2",
-    "vite": "^6.0.3",
-    "tsx": "^4.19.2"
+    "vite": "^6.0.3"
   }
 }

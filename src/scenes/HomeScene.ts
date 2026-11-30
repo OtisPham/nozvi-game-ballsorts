@@ -1,21 +1,27 @@
 import Phaser from 'phaser';
 import { StorageService, GameSettings } from '../core/storage';
 import { ProgressionState } from '../core/progression';
-import { MetaState, THEMES } from '../core/meta';
+import { MetaState, getAvailableThemes, GIFT_SHOP_ITEMS, GiftShopItem, getWheelSlices } from '../core/meta';
+import { RemoteConfigService, APP_VERSION } from '../core/remote_config';
 import { SoundManager } from '../audio/sound';
 import { CORE_UI_COLORS } from '../config/ui_colors';
 import { EnergyState, MAX_LIVES, REGEN_MINUTES } from '../core/energy';
+import { DailyQuestState, DAILY_QUESTS } from '../core/quests';
+import { AnalyticsService } from '../core/analytics';
+import { CapybaraMascot, resolveAvatarTexture, openAvatarPickerModal } from '../rigby/capybara_mascot';
 
 export class HomeScene extends Phaser.Scene {
   private progression!: ProgressionState;
   private meta!: MetaState;
   private settings!: GameSettings;
   private energy!: EnergyState;
+  private quests!: DailyQuestState;
   private soundMgr!: SoundManager;
   private activeModal: Phaser.GameObjects.Container | null = null;
   private coinsText!: Phaser.GameObjects.Text;
   private starsText!: Phaser.GameObjects.Text;
   private energyText!: Phaser.GameObjects.Text;
+  private tokenCountTxt?: Phaser.GameObjects.Text;
 
   constructor() {
     super('HomeScene');
@@ -27,6 +33,7 @@ export class HomeScene extends Phaser.Scene {
     this.meta = data.meta;
     this.settings = data.settings;
     this.energy = data.energy;
+    this.quests = data.quests;
     this.soundMgr = new SoundManager(this.settings.soundEnabled);
 
     this.cameras.main.setBackgroundColor(0x0c111d);
@@ -44,6 +51,67 @@ export class HomeScene extends Phaser.Scene {
       loop: true,
       callback: () => this.refreshEnergyLabel()
     });
+
+    RemoteConfigService.checkForUpdates(APP_VERSION).then(res => {
+      if (!this.scene.isActive()) return;
+      if (res.forceUpdate) {
+        this.showForceUpdateModal(res.updateMessage || 'A new version is required. Please update to continue.');
+      }
+    });
+  }
+
+  private showForceUpdateModal(message: string) {
+    if (this.activeModal) {
+      this.activeModal.destroy();
+      this.activeModal = null;
+    }
+    const m = this.add.container(360, 640).setDepth(1500);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 0.88);
+    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillStyle(0x1b2232, 0.98);
+    bg.fillRoundedRect(-260, -190, 520, 380, 24);
+    bg.lineStyle(2.5, 0xff5400, 0.9);
+    bg.strokeRoundedRect(-260, -190, 520, 380, 24);
+    m.add(bg);
+
+    m.add(
+      this.add.text(0, -130, '🔄  UPDATE REQUIRED', {
+        fontFamily: 'sans-serif',
+        fontSize: '26px',
+        fontStyle: 'bold',
+        color: '#ffd166'
+      }).setOrigin(0.5)
+    );
+    m.add(
+      this.add.text(0, -25, message, {
+        fontFamily: 'sans-serif',
+        fontSize: '17px',
+        color: '#e2e8f0',
+        align: 'center',
+        wordWrap: { width: 440 }
+      }).setOrigin(0.5)
+    );
+
+    const btn = this.add.container(0, 110);
+    const bBg = this.add.graphics();
+    bBg.fillStyle(0x00e5be, 1);
+    bBg.fillRoundedRect(-160, -28, 320, 56, 14);
+    btn.add([
+      bBg,
+      this.add.text(0, 0, 'UPDATE NOW', {
+        fontFamily: 'sans-serif',
+        fontSize: '19px',
+        fontStyle: 'bold',
+        color: '#062620'
+      }).setOrigin(0.5)
+    ]);
+    btn.setSize(320, 56).setInteractive({ useHandCursor: true });
+    btn.on('pointerdown', () => {
+      window.location.reload();
+    });
+    m.add(btn);
+    this.activeModal = m;
   }
 
   private refreshEnergyLabel() {
@@ -71,7 +139,30 @@ export class HomeScene extends Phaser.Scene {
     g.fillCircle(56, 56, 32);
     g.lineStyle(2.5, 0x00f5d4, 1);
     g.strokeCircle(56, 56, 32);
-    this.add.text(56, 54, '🐧', { fontSize: '30px' }).setOrigin(0.5);
+    const avKey = resolveAvatarTexture(this, this.settings.avatarId);
+    let avImg: Phaser.GameObjects.Image | null = null;
+    if (avKey) {
+      avImg = this.add.image(56, 54, avKey).setDisplaySize(48, 48);
+    } else {
+      this.add.text(56, 54, '🐧', { fontSize: '30px' }).setOrigin(0.5);
+    }
+    const avZone = this.add.zone(56, 56, 70, 70).setInteractive({ useHandCursor: true });
+    avZone.on('pointerdown', () => {
+      this.soundMgr.playSelect();
+      if (this.activeModal) {
+        this.activeModal.destroy();
+        this.activeModal = null;
+      }
+      this.activeModal = openAvatarPickerModal(this, this.settings.avatarId, (chosenId, texKey) => {
+        this.settings.avatarId = chosenId;
+        StorageService.save(this.progression, this.meta, this.settings, this.energy);
+        if (avImg && this.textures.exists(texKey)) {
+          avImg.setTexture(texKey).setDisplaySize(48, 48);
+        }
+        this.soundMgr.playCollect();
+        this.activeModal = null;
+      });
+    });
 
     // Lv badge tucked at bottom of avatar
     g.fillStyle(0xf59e0b, 1);
@@ -150,12 +241,129 @@ export class HomeScene extends Phaser.Scene {
       color: '#3ef2dc'
     }).setOrigin(0.5);
 
-    this.add.text(360, 236, '★   Q U E S T   ★', {
+    const questCont = this.add.container(360, 236);
+    const qLabel = this.add.text(0, 0, '★   Q U E S T   ★', {
       fontFamily: 'sans-serif',
       fontSize: '20px',
       fontStyle: 'bold',
       color: '#ffd166'
     }).setOrigin(0.5);
+    questCont.add(qLabel);
+    if (this.quests && this.quests.hasClaimable()) {
+      const dot = this.add.graphics();
+      dot.fillStyle(0xff4757, 1);
+      dot.fillCircle(104, -8, 7);
+      questCont.add(dot);
+    }
+    questCont.setSize(220, 32).setInteractive({ useHandCursor: true });
+    questCont.on('pointerdown', () => this.showDailyQuestsModal());
+  }
+
+  private showDailyQuestsModal() {
+    if (this.activeModal) {
+      this.activeModal.destroy();
+      this.activeModal = null;
+    }
+    const m = this.add.container(360, 640).setDepth(1000);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 0.84);
+    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillStyle(0x161f30, 0.98);
+    bg.fillRoundedRect(-295, -280, 590, 560, 24);
+    bg.lineStyle(2, 0xffd166, 0.85);
+    bg.strokeRoundedRect(-295, -280, 590, 560, 24);
+    m.add(bg);
+
+    m.add(
+      this.add.text(0, -225, '📋  DAILY QUESTS', {
+        fontFamily: 'sans-serif',
+        fontSize: '28px',
+        fontStyle: 'bold',
+        color: '#ffd166'
+      }).setOrigin(0.5)
+    );
+
+    const isWinter = this.meta.getTheme().id === 'christmas';
+    const tokenIcon = isWinter ? '❄️' : '🍊';
+
+    DAILY_QUESTS.forEach((q, idx) => {
+      const y = -125 + idx * 124;
+      const cur = Math.min(q.target, this.quests.progress[q.kind] || 0);
+      const completed = this.quests.isCompleted(q);
+      const claimed = this.quests.isClaimed(q.id);
+
+      const card = this.add.graphics();
+      card.fillStyle(0x0f1624, 1);
+      card.fillRoundedRect(-260, y - 48, 520, 98, 16);
+      card.lineStyle(1.5, claimed ? 0x2a3854 : completed ? 0x00f5d4 : 0x283652, 1);
+      card.strokeRoundedRect(-260, y - 48, 520, 98, 16);
+      m.add(card);
+
+      m.add(
+        this.add.text(-236, y - 22, q.title, {
+          fontFamily: 'sans-serif',
+          fontSize: '18px',
+          fontStyle: 'bold',
+          color: '#ffffff'
+        }).setOrigin(0, 0.5)
+      );
+
+      const rewardParts = [`🪙+${q.rewardCoins}`];
+      if (q.rewardHints) rewardParts.push(`💡+${q.rewardHints}`);
+      if (q.rewardShuffles) rewardParts.push(`🔀+${q.rewardShuffles}`);
+      if (q.rewardTokens) rewardParts.push(`${tokenIcon}+${q.rewardTokens}`);
+
+      m.add(
+        this.add.text(-236, y + 14, `Progress: ${cur}/${q.target}   ·   ${rewardParts.join('  ')}`, {
+          fontFamily: 'sans-serif',
+          fontSize: '14px',
+          color: '#94a3b8'
+        }).setOrigin(0, 0.5)
+      );
+
+      const btn = this.add.container(182, y);
+      const btnBg = this.add.graphics();
+      const btnColor = claimed ? 0x2a3854 : completed ? 0x00e5be : 0x1e293b;
+      btnBg.fillStyle(btnColor, 1);
+      btnBg.fillRoundedRect(-62, -22, 124, 44, 12);
+      const btnLabel = claimed ? 'CLAIMED' : completed ? 'CLAIM' : `${cur}/${q.target}`;
+      const btnTxt = this.add.text(0, 0, btnLabel, {
+        fontFamily: 'sans-serif',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: claimed ? '#94a3b8' : completed ? '#042a22' : '#cbd5e1'
+      }).setOrigin(0.5);
+      btn.add([btnBg, btnTxt]);
+      if (completed && !claimed) {
+        btn.setSize(124, 44).setInteractive({ useHandCursor: true });
+        btn.on('pointerdown', () => {
+          const res = this.quests.claim(q.id, this.meta, isWinter);
+          if (res) {
+            AnalyticsService.log('quest_claimed', { questId: q.id });
+            StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+            this.soundMgr.playCollect();
+            this.coinsText.setText(this.meta.coins.toLocaleString('en-US'));
+            this.showDailyQuestsModal();
+          }
+        });
+      }
+      m.add(btn);
+    });
+
+    const closeBtn = this.add.text(0, 236, '✕ CLOSE', {
+      fontFamily: 'sans-serif',
+      fontSize: '18px',
+      fontStyle: 'bold',
+      color: '#cbd5e1'
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => {
+      if (this.activeModal) {
+        this.activeModal.destroy();
+        this.activeModal = null;
+      }
+    });
+    m.add(closeBtn);
+    this.activeModal = m;
   }
 
   private buildShowcaseCard() {
@@ -185,32 +393,9 @@ export class HomeScene extends Phaser.Scene {
     drawShowcaseTube(175, [0, 0, 3]);
     drawShowcaseTube(545, [6, 6, 1]);
 
-    // Cute Snowman centerpiece
-    const sm = this.add.container(360, 420);
-    const smG = this.add.graphics();
-    smG.fillStyle(0xf0f8ff, 1);
-    smG.fillCircle(0, 18, 28);
-    smG.fillCircle(0, -18, 20);
-    smG.fillStyle(0x2b59c3, 1);
-    smG.fillRoundedRect(-18, -2, 36, 9, 4);
-    smG.fillStyle(0x1e293b, 1);
-    smG.fillRoundedRect(-14, -46, 28, 16, 4);
-    smG.fillRoundedRect(-22, -34, 44, 5, 2);
-    smG.fillStyle(0x0f172a, 1);
-    smG.fillCircle(-6, -22, 2.5);
-    smG.fillCircle(6, -22, 2.5);
-    smG.fillStyle(0xff7b00, 1);
-    smG.fillTriangle(0, -18, 0, -13, -11, -16);
-    sm.add(smG);
-
-    this.tweens.add({
-      targets: sm,
-      y: 412,
-      duration: 1300,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut'
-    });
+    // 2.5D Rigby2D Capybara Mascot centerpiece (auto-switches to winter outfit in Christmas theme)
+    const outfit = this.meta.getTheme().id === 'christmas' ? 'winter' : 'default';
+    new CapybaraMascot(this, 360, 466, 155, 5, outfit);
 
     // Sort & Chill pill
     g.fillStyle(0x0e1522, 1);
@@ -222,55 +407,51 @@ export class HomeScene extends Phaser.Scene {
       color: '#ffffff'
     }).setOrigin(0.5);
 
-    // Event Progress sub-bar
+    // Event & Gift Exchange sub-bar
+    const isWinter = this.meta.getTheme().id === 'christmas';
     g.fillStyle(0x0f1624, 1);
     g.fillRoundedRect(54, 534, 612, 72, 16);
     g.fillStyle(0x1c273b, 1);
     g.fillRoundedRect(68, 548, 44, 44, 10);
-    this.add.text(90, 570, '👑', { fontSize: '22px' }).setOrigin(0.5);
+    this.add.text(90, 570, isWinter ? '❄️' : '🍊', { fontSize: '22px' }).setOrigin(0.5);
 
-    this.add.text(126, 558, 'Frost Wonderland ...', {
+    this.add.text(126, 558, isWinter ? 'Winter Gift Shop' : 'Yuzu Gift Shop', {
       fontFamily: 'sans-serif',
       fontSize: '16px',
       fontStyle: 'bold',
       color: '#ffffff'
     }).setOrigin(0, 0.5);
 
-    // 12d pill
-    g.fillStyle(0x3a242c, 1);
-    g.fillRoundedRect(310, 546, 48, 22, 11);
-    this.add.text(334, 557, '12d', {
+    const activeTokenStr = () =>
+      this.meta.getTheme().id === 'christmas'
+        ? `❄️ ${this.meta.snowflakes} Snowflakes`
+        : `🍊 ${this.meta.yuzu} Yuzu`;
+
+    this.tokenCountTxt = this.add.text(126, 582, activeTokenStr(), {
       fontFamily: 'sans-serif',
-      fontSize: '12px',
+      fontSize: '14px',
       fontStyle: 'bold',
-      color: '#ff9aa2'
-    }).setOrigin(0.5);
+      color: '#ffd166'
+    }).setOrigin(0, 0.5);
 
-    // Progress bar
-    g.fillStyle(0x1f2b40, 1);
-    g.fillRoundedRect(126, 578, 232, 10, 5);
-    g.fillStyle(0x00e5be, 1);
-    g.fillRoundedRect(126, 578, 128, 10, 5);
-
-    // Tier Claim button
-    const claimBtn = this.add.container(564, 570);
+    // Daily Spin Wheel button
+    const spinBtn = this.add.container(564, 570);
     const cBg = this.add.graphics();
-    cBg.fillStyle(0x00e5be, 1);
+    cBg.fillStyle(0xf6d365, 1);
     cBg.fillRoundedRect(-82, -22, 164, 44, 12);
-    const cTxt = this.add.text(0, 0, 'Tier Claim', {
+    const cTxt = this.add.text(0, 0, '🎡 Daily Spin', {
       fontFamily: 'sans-serif',
       fontSize: '16px',
       fontStyle: 'bold',
-      color: '#062620'
+      color: '#3b2606'
     }).setOrigin(0.5);
-    claimBtn.add([cBg, cTxt]);
-    claimBtn.setSize(164, 44).setInteractive({ useHandCursor: true });
-    claimBtn.on('pointerdown', () => {
-      this.soundMgr.playCollect();
-      this.meta.coins += 25;
-      StorageService.save(this.progression, this.meta, this.settings);
-      this.coinsText.setText(this.meta.coins.toLocaleString('en-US'));
-      cTxt.setText('✓ Claimed!');
+    spinBtn.add([cBg, cTxt]);
+    spinBtn.setSize(164, 44).setInteractive({ useHandCursor: true });
+    spinBtn.on('pointerdown', () => {
+      this.soundMgr.playSelect();
+      this.showDailySpinModal(() => {
+        this.tokenCountTxt?.setText(activeTokenStr());
+      });
     });
   }
 
@@ -293,7 +474,7 @@ export class HomeScene extends Phaser.Scene {
       fontStyle: 'bold',
       color: '#062620'
     }).setOrigin(0, 0.5);
-    const playSub = this.add.text(-132, 14, `Độ khó: ${diffStr}`, {
+    const playSub = this.add.text(-132, 14, `Difficulty: ${diffStr}`, {
       fontFamily: 'sans-serif',
       fontSize: '14px',
       fontStyle: 'bold',
@@ -325,7 +506,7 @@ export class HomeScene extends Phaser.Scene {
       fontStyle: 'bold',
       color: dailyDone ? '#00f5d4' : '#3b2606'
     }).setOrigin(0, 0.5);
-    const dailySub = this.add.text(-132, 14, dailyDone ? `Đã xong (${today})` : `Mới mỗi ngày (+50 🪙)`, {
+    const dailySub = this.add.text(-132, 14, dailyDone ? `Completed (${today})` : `New every day (+50 🪙)`, {
       fontFamily: 'sans-serif',
       fontSize: '14px',
       fontStyle: 'bold',
@@ -346,7 +527,7 @@ export class HomeScene extends Phaser.Scene {
     mBg.fillRoundedRect(-324, -26, 648, 52, 16);
     mBg.lineStyle(1.5, 0x283652, 1);
     mBg.strokeRoundedRect(-324, -26, 648, 52, 16);
-    const mTxt = this.add.text(0, 0, '🧭  XEM BẢN ĐỒ CÁC MÀN (LEVEL MAP)', {
+    const mTxt = this.add.text(0, 0, '🧭  VIEW LEVEL MAP', {
       fontFamily: 'sans-serif',
       fontSize: '17px',
       fontStyle: 'bold',
@@ -361,9 +542,23 @@ export class HomeScene extends Phaser.Scene {
   }
 
   private buildSideIcons() {
-    // 2 compact floating side icon buttons (Left: Daily Gift, Right: Skins)
+    // 2 compact floating side icon buttons (Left: Gift Exchange Shop, Right: Skins)
     const sideBtns = [
-      { x: 68, y: 196, icon: '🎁', label: 'Gift', badgeCol: 0xe63946, action: () => this.claimDailyGift() },
+      {
+        x: 68,
+        y: 196,
+        icon: '🎁',
+        label: 'Gift',
+        badgeCol: 0xe63946,
+        action: () =>
+          this.showGiftShopModal(() => {
+            const txt =
+              this.meta.getTheme().id === 'christmas'
+                ? `❄️ ${this.meta.snowflakes} Snowflakes`
+                : `🍊 ${this.meta.yuzu} Yuzu`;
+            this.tokenCountTxt?.setText(txt);
+          })
+      },
       { x: 652, y: 196, icon: '🎨', label: 'Skins', badgeCol: 0x00bbf9, action: () => this.showSkinSelectorModal() }
     ];
 
@@ -397,6 +592,466 @@ export class HomeScene extends Phaser.Scene {
     });
   }
 
+  private showGiftShopModal(onUpdate?: () => void) {
+    if (this.activeModal) {
+      this.activeModal.destroy();
+      this.activeModal = null;
+    }
+
+    const isWinter = this.meta.getTheme().id === 'christmas';
+    const activeCurrency: 'snowflake' | 'yuzu' = isWinter ? 'snowflake' : 'yuzu';
+    const visibleItems = GIFT_SHOP_ITEMS.filter(it => it.currency === activeCurrency);
+
+    const m = this.add.container(360, 640).setDepth(1200);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 0.82);
+    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillStyle(0x161b26, 0.98);
+    bg.fillRoundedRect(-300, -310, 600, 620, 26);
+    bg.lineStyle(2.5, 0x00f5d4, 0.8);
+    bg.strokeRoundedRect(-300, -310, 600, 620, 26);
+    m.add(bg);
+
+    m.add(
+      this.add.text(0, -264, isWinter ? '❄️  WINTER GIFT SHOP' : '🍊  YUZU GIFT SHOP', {
+        fontFamily: 'sans-serif',
+        fontSize: '26px',
+        fontStyle: 'bold',
+        color: '#ffd166'
+      }).setOrigin(0.5)
+    );
+
+    const balLabel = isWinter ? `❄️ Snowflakes: ${this.meta.snowflakes}` : `🍊 Yuzu: ${this.meta.yuzu}`;
+    const balTxt = this.add.text(0, -222, balLabel, {
+      fontFamily: 'sans-serif',
+      fontSize: '18px',
+      fontStyle: 'bold',
+      color: '#e2e8f0'
+    }).setOrigin(0.5);
+    m.add(balTxt);
+
+    visibleItems.forEach((item: GiftShopItem, idx: number) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const cx = col === 0 ? -140 : 140;
+      const cy = -95 + row * 155;
+      const isOwned = !item.repeatable && this.meta.claimedGifts.includes(item.id);
+      const canBuy = this.meta.canClaimGift(item);
+      const curIcon = item.currency === 'snowflake' ? '❄️' : '🍊';
+
+      const card = this.add.container(cx, cy);
+      const cg = this.add.graphics();
+      cg.fillStyle(isOwned ? 0x1e2b29 : 0x121824, 1);
+      cg.fillRoundedRect(-128, -60, 256, 124, 16);
+      cg.lineStyle(2, canBuy ? 0x00f5d4 : isOwned ? 0x3ba55d : 0x2c374f, 1);
+      cg.strokeRoundedRect(-128, -60, 256, 124, 16);
+      card.add(cg);
+
+      card.add(this.add.text(-94, -18, item.icon, { fontSize: '32px' }).setOrigin(0.5));
+      card.add(
+        this.add.text(-58, -22, item.title, {
+          fontFamily: 'sans-serif',
+          fontSize: '15px',
+          fontStyle: 'bold',
+          color: '#ffffff'
+        }).setOrigin(0, 0.5)
+      );
+
+      const btnLabel = isOwned ? '✓ OWNED' : `Exchange ${item.cost} ${curIcon}`;
+      const bBg = this.add.graphics();
+      bBg.fillStyle(isOwned ? 0x2c3a37 : canBuy ? 0x00e5be : 0x2b364a, 1);
+      bBg.fillRoundedRect(-108, 14, 216, 36, 10);
+      const bTxt = this.add.text(0, 32, btnLabel, {
+        fontFamily: 'sans-serif',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: isOwned ? '#6ee7b7' : canBuy ? '#062620' : '#8b9ab0'
+      }).setOrigin(0.5);
+      card.add([bBg, bTxt]);
+
+      if (canBuy) {
+        card.setSize(256, 124).setInteractive({ useHandCursor: true });
+        card.on('pointerdown', () => {
+          if (!this.meta.claimGift(item)) return;
+          if (item.rewardType === 'lives') {
+            this.energy.addLives(Number(item.rewardValue));
+          }
+          StorageService.save(this.progression, this.meta, this.settings, this.energy);
+          this.soundMgr.playCollect();
+          this.coinsText.setText(this.meta.coins.toLocaleString('en-US'));
+          this.refreshEnergyLabel();
+          onUpdate?.();
+          this.showGiftShopModal(onUpdate);
+        });
+      }
+      m.add(card);
+    });
+
+    const closeBtn = this.add
+      .text(0, 258, '✕ CLOSE', {
+        fontFamily: 'sans-serif',
+        fontSize: '20px',
+        fontStyle: 'bold',
+        color: '#cbd5e1'
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => {
+      m.destroy();
+      this.activeModal = null;
+    });
+    m.add(closeBtn);
+    this.activeModal = m;
+  }
+
+  private showDailySpinModal(onUpdate?: () => void) {
+    if (this.activeModal) {
+      this.activeModal.destroy();
+      this.activeModal = null;
+    }
+
+    const isWinter = this.meta.getTheme().id === 'christmas';
+    const slices = getWheelSlices(isWinter);
+    const today = new Date().toISOString().slice(0, 10);
+    if (this.meta.extraSpinsDate !== today) {
+      this.meta.extraSpinsDate = today;
+      this.meta.extraSpinsToday = 0;
+    }
+
+    const m = this.add.container(360, 640).setDepth(1200);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 0.84);
+    bg.fillRect(-360, -640, 720, 1280);
+    bg.fillStyle(0x161b26, 0.98);
+    bg.fillRoundedRect(-295, -395, 590, 790, 28);
+    bg.lineStyle(2.5, 0xf6d365, 0.85);
+    bg.strokeRoundedRect(-295, -395, 590, 790, 28);
+    m.add(bg);
+
+    m.add(
+      this.add.text(0, -350, isWinter ? '🎡  WINTER DAILY SPIN' : '🎡  YUZU DAILY SPIN', {
+        fontFamily: 'sans-serif',
+        fontSize: '26px',
+        fontStyle: 'bold',
+        color: '#ffd166'
+      }).setOrigin(0.5)
+    );
+
+    // Wheel Container
+    const wheel = this.add.container(0, -55);
+    const wg = this.add.graphics();
+    const radius = 195;
+    const n = slices.length;
+    const sliceDeg = 360 / n;
+
+    // Outer chunky rim
+    wg.fillStyle(0x0d131f, 1);
+    wg.fillCircle(0, 0, radius + 12);
+    wg.lineStyle(4, 0xf6d365, 0.95);
+    wg.strokeCircle(0, 0, radius + 10);
+
+    slices.forEach((sl, idx) => {
+      // Center slice 0 at -90 deg (12 o'clock) when wheel.angle === 0
+      const startDeg = -90 - sliceDeg / 2 + idx * sliceDeg;
+      const endDeg = startDeg + sliceDeg;
+      const startRad = Phaser.Math.DegToRad(startDeg);
+      const endRad = Phaser.Math.DegToRad(endDeg);
+
+      wg.fillStyle(sl.color, 1);
+      wg.beginPath();
+      wg.moveTo(0, 0);
+      wg.arc(0, 0, radius, startRad, endRad, false);
+      wg.closePath();
+      wg.fillPath();
+
+      wg.lineStyle(3, 0x161b26, 1);
+      wg.beginPath();
+      wg.moveTo(0, 0);
+      wg.arc(0, 0, radius, startRad, endRad, false);
+      wg.closePath();
+      wg.strokePath();
+    });
+    wheel.add(wg);
+
+    slices.forEach((sl, idx) => {
+      const midDeg = -90 + idx * sliceDeg;
+      const midRad = Phaser.Math.DegToRad(midDeg);
+      const lx = Math.cos(midRad) * (radius * 0.62);
+      const ly = Math.sin(midRad) * (radius * 0.62);
+      const txt = this.add.text(lx, ly, sl.label, {
+        fontFamily: 'sans-serif',
+        fontSize: sl.label.length > 7 ? '13px' : '15px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        stroke: '#111722',
+        strokeThickness: 4
+      }).setOrigin(0.5);
+      txt.setAngle(midDeg + 90);
+      wheel.add(txt);
+    });
+
+    // Center hub
+    const hub = this.add.graphics();
+    hub.fillStyle(0xf6d365, 1);
+    hub.fillCircle(0, 0, 34);
+    hub.lineStyle(4, 0x3b2606, 1);
+    hub.strokeCircle(0, 0, 34);
+    wheel.add(hub);
+    wheel.add(this.add.text(0, 0, isWinter ? '❄️' : '🍊', { fontSize: '24px' }).setOrigin(0.5));
+    m.add(wheel);
+
+    // Top 12-o'clock Pointer
+    const ptr = this.add.graphics();
+    ptr.fillStyle(0xff5400, 1);
+    ptr.fillTriangle(-16, -268, 16, -268, 0, -234);
+    ptr.lineStyle(3, 0xffffff, 0.9);
+    ptr.strokeTriangle(-16, -268, 16, -268, 0, -234);
+    m.add(ptr);
+
+    const resultTxt = this.add.text(0, 178, 'Drag & flick the wheel left/right or tap SPIN!', {
+      fontFamily: 'sans-serif',
+      fontSize: '16px',
+      fontStyle: 'bold',
+      color: '#a8dadc'
+    }).setOrigin(0.5);
+    m.add(resultTxt);
+
+    const spinsLeftTxt = this.add.text(0, 206, '', {
+      fontFamily: 'sans-serif',
+      fontSize: '15px',
+      fontStyle: 'bold',
+      color: '#94a3b8'
+    }).setOrigin(0.5);
+    m.add(spinsLeftTxt);
+
+    const spinActionBtn = this.add.container(0, 260);
+    const sbBg = this.add.graphics();
+    const sbTxt = this.add.text(0, 0, '', {
+      fontFamily: 'sans-serif',
+      fontSize: '20px',
+      fontStyle: 'bold',
+      color: '#062620'
+    }).setOrigin(0.5);
+    spinActionBtn.add([sbBg, sbTxt]);
+    spinActionBtn.setSize(380, 62).setInteractive({ useHandCursor: true });
+
+    let isSpinning = false;
+    const refreshSpinBtn = () => {
+      const remMs = this.meta.getFreeSpinRemainingMs(Date.now());
+      const freeLeft = remMs === 0;
+      const canExtra = !freeLeft && this.meta.extraSpinsToday < 2 && this.meta.coins >= 50;
+      spinsLeftTxt.setText(`Free Spins: ${freeLeft ? 1 : 0}`);
+      sbBg.clear();
+      if (freeLeft) {
+        sbBg.fillStyle(0x00e5be, 1);
+        sbTxt.setText('🎡  FREE SPIN!').setColor('#062620');
+      } else if (canExtra) {
+        sbBg.fillStyle(0xf6d365, 1);
+        sbTxt.setText('🎡  SPIN AGAIN (50 🪙)').setColor('#3b2606');
+      } else {
+        sbBg.fillStyle(0x3a455d, 1);
+        sbTxt.setText('COME BACK TOMORROW').setColor('#cbd5e1');
+      }
+      sbBg.fillRoundedRect(-190, -31, 380, 62, 16);
+    };
+    refreshSpinBtn();
+
+    const closeSpinModal = () => {
+      this.input.off('pointermove', onWheelMove);
+      this.input.off('pointerup', onWheelUp);
+      m.destroy();
+      this.activeModal = null;
+    };
+
+    const awardSpinResult = (finalAngle: number) => {
+      isSpinning = false;
+      const norm = ((360 - (finalAngle % 360)) % 360 + 360) % 360;
+      const winIdx = Math.round(norm / sliceDeg) % n;
+      const prize = slices[winIdx];
+      if (prize.coins) this.meta.coins += prize.coins;
+      if (prize.lives) this.energy.addLives(prize.lives);
+      if (prize.hints) this.meta.hints += prize.hints;
+      if (prize.extraTubes) this.meta.extraTubes += prize.extraTubes;
+      if (prize.eventToken) {
+        if (isWinter) this.meta.snowflakes += prize.eventToken;
+        else this.meta.yuzu += prize.eventToken;
+      }
+      StorageService.save(this.progression, this.meta, this.settings, this.energy);
+      this.coinsText.setText(this.meta.coins.toLocaleString('en-US'));
+      this.refreshEnergyLabel();
+      onUpdate?.();
+      this.soundMgr.playCollect();
+      refreshSpinBtn();
+
+      // Dimmed spotlight overlay emphasizing the reward; tap anywhere to close the spin wheel
+      const rewardOverlay = this.add.container(0, 0);
+      const dim = this.add.graphics();
+      dim.fillStyle(0x000000, 0.8);
+      dim.fillRect(-360, -640, 720, 1280);
+      rewardOverlay.add(dim);
+
+      const card = this.add.container(0, -20);
+      const cg = this.add.graphics();
+      cg.fillStyle(0xf6d365, 0.18);
+      cg.fillCircle(0, 0, 165);
+      cg.fillStyle(0x1b2232, 0.98);
+      cg.fillRoundedRect(-210, -140, 420, 280, 26);
+      cg.lineStyle(3.5, 0xf6d365, 1);
+      cg.strokeRoundedRect(-210, -140, 420, 280, 26);
+      card.add(cg);
+
+      card.add(
+        this.add.text(0, -88, '🎉  REWARD CLAIMED!  🎉', {
+          fontFamily: 'sans-serif',
+          fontSize: '20px',
+          fontStyle: 'bold',
+          color: '#ffd166'
+        }).setOrigin(0.5)
+      );
+      card.add(
+        this.add.text(0, 4, prize.label, {
+          fontFamily: 'sans-serif',
+          fontSize: '40px',
+          fontStyle: 'bold',
+          color: '#00f5d4'
+        }).setOrigin(0.5)
+      );
+      card.add(
+        this.add.text(0, 96, 'Tap anywhere to continue', {
+          fontFamily: 'sans-serif',
+          fontSize: '15px',
+          fontStyle: 'bold',
+          color: '#cbd5e1'
+        }).setOrigin(0.5)
+      );
+
+      card.setScale(0.5);
+      this.tweens.add({
+        targets: card,
+        scale: 1,
+        duration: 280,
+        ease: 'Back.easeOut'
+      });
+
+      rewardOverlay.add(card);
+      const tapZone = this.add.zone(0, 0, 720, 1280).setInteractive({ useHandCursor: true });
+      tapZone.on('pointerdown', () => {
+        this.soundMgr.playSelect();
+        closeSpinModal();
+      });
+      rewardOverlay.add(tapZone);
+      m.add(rewardOverlay);
+    };
+
+    const launchWheelSpin = (velocityDegPerSec: number) => {
+      const freeLeft = this.meta.getFreeSpinRemainingMs(Date.now()) === 0;
+      const canExtra = !freeLeft && this.meta.extraSpinsToday < 2 && this.meta.coins >= 50;
+      if (!freeLeft && !canExtra) {
+        this.soundMgr.playInvalid();
+        return;
+      }
+      if (freeLeft) {
+        this.meta.lastFreeSpinAt = Date.now();
+        this.meta.lastFreeSpinDate = today;
+      } else {
+        this.meta.coins -= 50;
+        this.meta.extraSpinsToday += 1;
+        this.coinsText.setText(this.meta.coins.toLocaleString('en-US'));
+      }
+
+      isSpinning = true;
+      this.soundMgr.playSelect();
+      resultTxt.setText('Spinning...').setColor('#ffd166');
+
+      const dir = velocityDegPerSec >= 0 ? 1 : -1;
+      const speed = Phaser.Math.Clamp(Math.abs(velocityDegPerSec), 420, 1800);
+      const totalSpin = dir * (360 * 4 + speed * 0.9 + Phaser.Math.Between(0, 359));
+      const finalAngle = wheel.angle + totalSpin;
+      const dur = Math.round(2400 + (speed / 1800) * 1100);
+
+      this.tweens.add({
+        targets: wheel,
+        angle: finalAngle,
+        duration: dur,
+        ease: 'Cubic.easeOut',
+        onComplete: () => awardSpinResult(finalAngle)
+      });
+    };
+
+    // Direct touch/mouse drag-to-spin on the wheel (left or right!)
+    const wheelCenterX = 360;
+    const wheelCenterY = 640 - 55;
+    let isDraggingWheel = false;
+    let lastDragDeg = 0;
+    let lastDragTime = 0;
+    let dragVelocity = 0;
+
+    const wheelHit = this.add.circle(0, 0, radius + 14, 0x000000, 0)
+      .setInteractive({ useHandCursor: true });
+    wheel.add(wheelHit);
+
+    wheelHit.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (isSpinning) return;
+      const freeLeft = this.meta.getFreeSpinRemainingMs(Date.now()) === 0;
+      const canExtra = !freeLeft && this.meta.extraSpinsToday < 2 && this.meta.coins >= 50;
+      if (!freeLeft && !canExtra) {
+        this.soundMgr.playInvalid();
+        return;
+      }
+      isDraggingWheel = true;
+      lastDragDeg = Phaser.Math.RadToDeg(Math.atan2(pointer.y - wheelCenterY, pointer.x - wheelCenterX));
+      lastDragTime = performance.now();
+      dragVelocity = 0;
+    });
+
+    const onWheelMove = (pointer: Phaser.Input.Pointer) => {
+      if (!isDraggingWheel || isSpinning) return;
+      const curDeg = Phaser.Math.RadToDeg(Math.atan2(pointer.y - wheelCenterY, pointer.x - wheelCenterX));
+      const delta = ((curDeg - lastDragDeg + 540) % 360) - 180;
+      const now = performance.now();
+      const dt = Math.max(0.008, (now - lastDragTime) / 1000);
+      wheel.angle += delta;
+      dragVelocity = dragVelocity * 0.4 + (delta / dt) * 0.6;
+      lastDragDeg = curDeg;
+      lastDragTime = now;
+    };
+
+    const onWheelUp = () => {
+      if (!isDraggingWheel) return;
+      isDraggingWheel = false;
+      if (Math.abs(dragVelocity) >= 180) {
+        launchWheelSpin(dragVelocity);
+      } else {
+        resultTxt.setText('Flick harder left or right to spin!').setColor('#ffd166');
+      }
+    };
+
+    this.input.on('pointermove', onWheelMove);
+    this.input.on('pointerup', onWheelUp);
+
+    spinActionBtn.on('pointerdown', () => {
+      if (isSpinning) return;
+      launchWheelSpin(900);
+    });
+    m.add(spinActionBtn);
+
+    const closeBtn = this.add
+      .text(0, 344, '✕ CLOSE', {
+        fontFamily: 'sans-serif',
+        fontSize: '19px',
+        fontStyle: 'bold',
+        color: '#cbd5e1'
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => {
+      if (isSpinning) return;
+      closeSpinModal();
+    });
+    m.add(closeBtn);
+    this.activeModal = m;
+  }
+
   private claimDailyGift() {
     this.soundMgr.playCollect();
     this.meta.coins += 50;
@@ -411,7 +1066,7 @@ export class HomeScene extends Phaser.Scene {
     g.lineStyle(1.5, 0x283652, 1);
     g.strokeRoundedRect(32, 876, 656, 76, 18);
 
-    this.add.text(360, 914, `🔥 Chuỗi thắng: ${this.meta.winStreak}   ·   🏆 Kỷ lục: ${this.meta.bestStreak}   ·   ⭐ Tổng sao: ${this.meta.stars}`, {
+    this.add.text(360, 914, `🔥 Win Streak: ${this.meta.winStreak}   ·   🏆 Best: ${this.meta.bestStreak}   ·   ⭐ Stars: ${this.meta.stars}`, {
       fontFamily: 'sans-serif',
       fontSize: '17px',
       fontStyle: 'bold',
@@ -478,13 +1133,14 @@ export class HomeScene extends Phaser.Scene {
     bg.strokeRoundedRect(-290, -390, 580, 780, 24);
     m.add(bg);
 
-    m.add(this.add.text(0, -335, '🎨 CHỌN SKIN BÓNG', {
+    m.add(this.add.text(0, -335, '🎨 SELECT SKIN', {
       fontSize: '28px',
       fontStyle: 'bold',
       color: CORE_UI_COLORS.goldHex
     }).setOrigin(0.5));
 
-    THEMES.forEach((t, idx) => {
+    const availableThemes = getAvailableThemes();
+    availableThemes.forEach((t, idx) => {
       const cy = -215 + idx * 145;
       const isActive = this.meta.activeTheme === t.id;
       const card = this.add.container(0, cy);
@@ -495,9 +1151,9 @@ export class HomeScene extends Phaser.Scene {
       cardBg.strokeRoundedRect(-250, -58, 500, 116, 16);
       card.add(cardBg);
 
-      const labelName = t.id === 'classic_glass' ? 'Classic Casual (Bóng Màu)' : t.name;
+      const labelName = t.id === 'classic_glass' ? 'Classic Casual (Color Balls)' : t.name;
       card.add(this.add.text(-225, -36, labelName, { fontSize: '21px', fontStyle: 'bold', color: '#ffffff' }));
-      card.add(this.add.text(225, -34, isActive ? '✅ ĐANG DÙNG' : 'CHỌN ➔', {
+      card.add(this.add.text(225, -34, isActive ? '✅ ACTIVE' : 'SELECT ➔', {
         fontSize: '16px',
         fontStyle: 'bold',
         color: isActive ? '#00f5d4' : '#ffd166'
@@ -520,7 +1176,7 @@ export class HomeScene extends Phaser.Scene {
       m.add(card);
     });
 
-    const closeBtn = this.add.text(0, 340, '✕ ĐÓNG', { fontSize: '22px', color: '#cccccc' })
+    const closeBtn = this.add.text(0, 340, '✕ CLOSE', { fontSize: '22px', color: '#cccccc' })
       .setOrigin(0.5).setInteractive({ useHandCursor: true });
     closeBtn.on('pointerdown', () => {
       m.destroy();
@@ -546,20 +1202,20 @@ export class HomeScene extends Phaser.Scene {
     bg.strokeRoundedRect(-260, -280, 520, 560, 26);
     m.add(bg);
 
-    m.add(this.add.text(0, -220, '⚡ HẾT MẠNG RỒI!', {
+    m.add(this.add.text(0, -220, '⚡ OUT OF LIVES!', {
       fontFamily: 'sans-serif',
       fontSize: '32px',
       fontStyle: 'bold',
       color: '#ff5400'
     }).setOrigin(0.5));
 
-    m.add(this.add.text(0, -160, `Tối đa ${MAX_LIVES} mạng · Mỗi ${REGEN_MINUTES} phút tự hồi 1 mạng`, {
+    m.add(this.add.text(0, -160, `Max ${MAX_LIVES} lives · +1 life every ${REGEN_MINUTES} min`, {
       fontFamily: 'sans-serif',
       fontSize: '16px',
       color: '#a8dadc'
     }).setOrigin(0.5));
 
-    const timerTxt = this.add.text(0, -100, `⏱️ Hồi 1 mạng sau: ${this.energy.formatCountdown()}`, {
+    const timerTxt = this.add.text(0, -100, `⏱️ Next life in: ${this.energy.formatCountdown()}`, {
       fontFamily: 'sans-serif',
       fontSize: '25px',
       fontStyle: 'bold',
@@ -582,7 +1238,7 @@ export class HomeScene extends Phaser.Scene {
           this.refreshEnergyLabel();
           return;
         }
-        timerTxt.setText(`⏱️ Hồi 1 mạng sau: ${this.energy.formatCountdown()}`);
+        timerTxt.setText(`⏱️ Next life in: ${this.energy.formatCountdown()}`);
       }
     });
 
@@ -590,7 +1246,7 @@ export class HomeScene extends Phaser.Scene {
     const adBg = this.add.graphics();
     adBg.fillStyle(0x3ba55d, 1);
     adBg.fillRoundedRect(-210, -32, 420, 64, 16);
-    adBtn.add([adBg, this.add.text(0, 0, '▶  XEM QUẢNG CÁO (+1 MẠNG)', {
+    adBtn.add([adBg, this.add.text(0, 0, '▶  WATCH AD (+1 LIFE)', {
       fontFamily: 'sans-serif',
       fontSize: '19px',
       fontStyle: 'bold',
@@ -613,7 +1269,7 @@ export class HomeScene extends Phaser.Scene {
     const cBg = this.add.graphics();
     cBg.fillStyle(canBuy ? 0xf6d365 : 0x4a5568, 1);
     cBg.fillRoundedRect(-210, -32, 420, 64, 16);
-    coinBtn.add([cBg, this.add.text(0, 0, '🪙  HỒI ĐẦY 5 MẠNG (100 COINS)', {
+    coinBtn.add([cBg, this.add.text(0, 0, '🪙  REFILL 5 LIVES (100 COINS)', {
       fontFamily: 'sans-serif',
       fontSize: '18px',
       fontStyle: 'bold',
@@ -635,7 +1291,7 @@ export class HomeScene extends Phaser.Scene {
     }
     m.add(coinBtn);
 
-    const closeBtn = this.add.text(0, 195, '✕ ĐÓNG', { fontSize: '20px', color: '#cccccc' })
+    const closeBtn = this.add.text(0, 195, '✕ CLOSE', { fontSize: '20px', color: '#cccccc' })
       .setOrigin(0.5).setInteractive({ useHandCursor: true });
     closeBtn.on('pointerdown', () => {
       tEvt.destroy();

@@ -3,6 +3,7 @@
 
 import { Level, BoardState, EngineCore, MoveStep, GameEvent, isHidden } from './engine';
 import { Solver } from './solver';
+import { RNG } from './rng';
 
 export interface MoveResult {
   ok: boolean;
@@ -86,5 +87,99 @@ export class GameSession {
 
   hint(budgetMs: number = 150): MoveStep | null {
     return Solver.findBestMove(this.state, this.level, budgetMs);
+  }
+
+  // Returns remaining moves for Auto-Finish when no locks/mystery balls remain
+  // and the board is cleanly solvable within maxMoves.
+  getAutoFinishMoves(maxMoves: number = 8, nodeLimit: number = 400): MoveStep[] | null {
+    if (this.isWon()) return null;
+    if (this.state.locks.some(lk => lk !== null)) return null;
+    if (this.state.cols.some(col => col.some(b => isHidden(b)))) return null;
+
+    const sol = Solver.solveState(this.state, this.level, nodeLimit);
+    if (!sol.solved || sol.moves.length === 0 || sol.moves.length > maxMoves) {
+      return null;
+    }
+    return sol.moves;
+  }
+
+  // Shuffle balls across open (non-locked, non-retired) tubes while preserving solvability.
+  shuffle(rng: RNG = new RNG((Date.now() >>> 0) || 1), maxAttempts: number = 40): boolean {
+    const openIndices: number[] = [];
+    const openCounts: number[] = [];
+    const pool: number[] = [];
+
+    for (let i = 0; i < this.state.cols.length; i++) {
+      if (!this.state.gone[i] && !EngineCore.isLocked(this.state, i)) {
+        openIndices.push(i);
+        openCounts.push(this.state.cols[i].length);
+        for (const b of this.state.cols[i]) {
+          pool.push(b);
+        }
+      }
+    }
+
+    if (openIndices.length < 2 || pool.length < 2) return false;
+
+    const nonEmptyCount = openCounts.filter(c => c > 0).length;
+    const visiblePool = pool.filter(b => !isHidden(b));
+    if (visiblePool.length < nonEmptyCount) return false;
+
+    const currentKey = this.state.stateKey();
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const hidden = pool.filter(b => isHidden(b));
+      const visible = pool.filter(b => !isHidden(b));
+      rng.shuffle(visible);
+      rng.shuffle(hidden);
+
+      // Reserve one visible ball for the top of each non-empty open tube
+      const tops: number[] = [];
+      for (let k = 0; k < nonEmptyCount; k++) {
+        tops.push(visible.pop()!);
+      }
+      const rest = [...visible, ...hidden];
+      rng.shuffle(rest);
+
+      const candidate = this.state.duplicate();
+      let topIdx = 0;
+      for (let k = 0; k < openIndices.length; k++) {
+        const colIdx = openIndices[k];
+        const len = openCounts[k];
+        const colBalls: number[] = [];
+        if (len > 0) {
+          for (let j = 0; j < len - 1; j++) {
+            colBalls.push(rest.pop()!);
+          }
+          colBalls.push(tops[topIdx++]);
+        }
+        candidate.cols[colIdx] = colBalls;
+      }
+
+      if (candidate.stateKey() === currentKey) continue;
+      if (EngineCore.anyReady(candidate)) continue;
+      if (EngineCore.deadReason(candidate, this.level, 80) !== '') continue;
+      if (!Solver.solveState(candidate, this.level, 3000).solved) continue;
+
+      this._history.push(this.state.duplicate());
+      this.state = candidate;
+      return true;
+    }
+
+    return false;
+  }
+
+  static restore(
+    level: Level,
+    state: BoardState,
+    undosUsed: number,
+    moves: number,
+    undoLimit: number = 3
+  ): GameSession {
+    const s = new GameSession(level, undoLimit);
+    s.state = state;
+    s.undos_used = undosUsed;
+    s.moves = moves;
+    return s;
   }
 }

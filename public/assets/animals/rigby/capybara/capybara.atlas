@@ -1,0 +1,43 @@
+capybara.png
+size: 2048,1024
+filter: Linear,Linear
+capybara_cheer
+  bounds: 4,4,547,618
+capybara
+  bounds: 555,4,556,606
+outfit_scarf
+  bounds: 1115,4,425,177
+eye_sad
+  bounds: 1544,4,99,156
+mouth_yawn
+  bounds: 1647,4,104,136
+mouth_cheer
+  bounds: 1755,4,103,124
+mouth_dizzy
+  bounds: 1862,4,94,124
+outfit_hat
+  bounds: 4,626,291,120
+mouth_idle
+  bounds: 299,626,90,115
+mouth_happy
+  bounds: 393,626,103,111
+mouth_sad
+  bounds: 500,626,105,111
+mouth_think
+  bounds: 609,626,93,108
+fx_dizzy
+  bounds: 706,626,509,98
+eye_dizzy
+  bounds: 1219,626,103,95
+eye_open
+  bounds: 1326,626,93,93
+eye_cheer
+  bounds: 1423,626,95,93
+shadow
+  bounds: 1522,626,390,78
+eye_happy
+  bounds: 1916,626,92,72
+eye_think
+  bounds: 4,750,107,54
+eye_yawn
+  bounds: 115,750,91,24

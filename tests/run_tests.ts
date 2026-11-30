@@ -7,8 +7,13 @@ import { GameSession } from '../src/core/session';
 import { Generator } from '../src/core/generator';
 import { RNG } from '../src/core/rng';
 import { ProgressionState } from '../src/core/progression';
-import { MetaState } from '../src/core/meta';
+import { MetaState, THEMES, getAvailableThemes, isThemeEventActive } from '../src/core/meta';
 import { EnergyState, MAX_LIVES, REGEN_INTERVAL_MS } from '../src/core/energy';
+import { Solver } from '../src/core/solver';
+import { StorageService } from '../src/core/storage';
+import { DailyQuestState } from '../src/core/quests';
+import { AnalyticsService } from '../src/core/analytics';
+import { auditLevel, auditLevelRange } from '../src/core/level_auditor';
 
 let passed = 0;
 let failed = 0;
@@ -178,6 +183,132 @@ function testProgressionAndMeta() {
   assert(e2.recordDeadlock(t0) && e2.deadlockStrikes === 0 && e2.lives === 4, "Strike 3 costs 1 life and resets strikes");
 }
 
+function testEventThemeScheduling() {
+  const xmas = THEMES.find(t => t.id === 'christmas');
+  assert(!!xmas && xmas.tubeStyle === 'chimney', "Christmas theme uses chimney tubeStyle");
+
+  const beforeEvent = new Date(2026, 10, 20, 12, 0, 0); // 2026-11-20
+  const duringEvent = new Date(2026, 11, 24, 18, 0, 0); // 2026-12-24
+  const afterEvent = new Date(2027, 0, 6, 0, 0, 1);    // 2027-01-06
+
+  assert(!!xmas && !isThemeEventActive(xmas, beforeEvent), "Christmas inactive before event window");
+  assert(!!xmas && isThemeEventActive(xmas, duringEvent), "Christmas active during event window");
+  assert(!!xmas && !isThemeEventActive(xmas, afterEvent), "Christmas inactive after event window");
+
+  assert(!getAvailableThemes(beforeEvent).some(t => t.id === 'christmas'), "Christmas hidden before event");
+  assert(getAvailableThemes(duringEvent).some(t => t.id === 'christmas'), "Christmas visible during event");
+  assert(!getAvailableThemes(afterEvent).some(t => t.id === 'christmas'), "Christmas hidden after event");
+
+  const meta = new MetaState();
+  // Before event: stays classic_glass
+  assert(!meta.syncEventThemes(beforeEvent), "No change before event");
+  assert(meta.activeTheme === 'classic_glass', "Stays classic_glass before event");
+
+  // Enter event: auto-applies christmas once
+  assert(meta.syncEventThemes(duringEvent), "Auto-applies christmas on entering event");
+  assert(meta.activeTheme === 'christmas', "Active theme becomes christmas");
+  assert(meta.getTheme(duringEvent).tubeStyle === 'chimney', "getTheme returns chimney style during event");
+
+  // User manually switches back to classic_glass during event: should not re-force christmas
+  meta.activeTheme = 'classic_glass';
+  assert(!meta.syncEventThemes(duringEvent), "Does not re-force christmas after user switched back");
+  assert(meta.activeTheme === 'classic_glass', "User choice classic_glass preserved during event");
+
+  // User switches to christmas, then event ends: auto-reverts to classic_glass
+  meta.activeTheme = 'christmas';
+  assert(meta.syncEventThemes(afterEvent), "Sync detects expired event");
+  assert(meta.activeTheme === 'classic_glass', "Auto-reverts to classic_glass after event ends");
+  assert(meta.getTheme(afterEvent).id === 'classic_glass', "getTheme falls back to classic_glass after event");
+}
+
+function testShuffleAndDifficultyTier() {
+  const rng = new RNG(4242);
+  const normalP = Generator.paramsForLevel(20, rng, 1, 'NORMAL');
+  const hardP = Generator.paramsForLevel(20, new RNG(4242), 5, 'VERY_HARD');
+  assert(hardP.targets >= 12, "VERY_HARD enforces at least 12 targets");
+  assert(hardP.locks >= 1, "VERY_HARD enforces at least 1 lock");
+  assert(hardP.scramble > normalP.scramble, "Higher tier/badge increases scramble");
+
+  const gen = Generator.generate(Generator.paramsForLevel(12, new RNG(101)), new RNG(101), 100);
+  assert(gen !== null, "Generated level 12 for shuffle test");
+  const lv = new Level(gen!.spec);
+  const session = new GameSession(lv);
+  const beforeKey = session.state.stateKey();
+  const shuffled = session.shuffle(new RNG(777));
+  assert(shuffled, "Shuffle succeeds on solvable board");
+  assert(session.state.stateKey() !== beforeKey, "Shuffle changes board state");
+  assert(Solver.solveState(session.state, lv, 3000).solved, "Board remains solvable after shuffle");
+  assert(session.undo(), "Undo restores pre-shuffle state");
+  assert(session.state.stateKey() === beforeKey, "Undo after shuffle restores exact board");
+}
+
+function testSessionSerialization() {
+  const gen = Generator.generate(Generator.paramsForLevel(12, new RNG(101)), new RNG(101), 100);
+  assert(gen !== null, "Generated level 12 for shuffle test");
+  const lv = new Level(gen!.spec);
+  const session = new GameSession(lv);
+  const mv = session.legalMoves()[0];
+  assert(!!mv, "Has legal move for snapshot test");
+  session.tryMove(mv.src, mv.j, mv.dst);
+
+  const snap = StorageService.serializeSession(session, 5, false, '', 12345);
+  const restored = StorageService.deserializeSession(JSON.stringify(snap));
+  assert(restored !== null, "Session snapshot deserializes cleanly");
+  if (restored) {
+    assert(restored.levelNumber === 5, "Restored levelNumber matches");
+    assert(restored.session.moves === session.moves, "Restored move count matches");
+    assert(restored.session.state.stateKey() === session.state.stateKey(), "Restored board state matches");
+    assert(restored.elapsedMs === 12345, "Restored elapsedMs matches");
+  }
+}
+
+function testAutoFinishQuestsAndAnalytics() {
+  // 1. Auto-finish returns null if mystery ball exists, returns moves when clean
+  const lvClean = Level.fromString("3;3:0.001;1.110;.")!;
+  const sClean = new GameSession(lvClean);
+  const afMoves = sClean.getAutoFinishMoves(8, 400);
+  assert(afMoves !== null && afMoves.length > 0 && afMoves.length <= 8, "Auto-finish finds moves on clean near-end board");
+
+  const genMyst = Generator.generate(Generator.paramsForLevel(6, new RNG(101)), new RNG(101), 100);
+  assert(genMyst !== null, "Generated level 6 with mystery balls");
+  const sMyst = new GameSession(new Level(genMyst!.spec));
+  assert(sMyst.getAutoFinishMoves(8, 400) === null, "Auto-finish blocked when mystery balls exist");
+
+  // 2. Daily Quests
+  const qs = new DailyQuestState();
+  const meta = new MetaState();
+  qs.syncDate('2026-11-30');
+  qs.record('win_levels', 3, '2026-11-30');
+  assert(qs.hasClaimable('2026-11-30'), "Quest becomes claimable after 3 wins");
+  const claimed = qs.claim('q_win_3', meta, false, '2026-11-30');
+  assert(claimed !== null && meta.coins === 40 && meta.hints === 4, "Claiming quest rewards coins and hints");
+  assert(qs.claim('q_win_3', meta, false, '2026-11-30') === null, "Cannot double-claim same quest");
+  assert(qs.syncDate('2026-12-01'), "New date resets daily quest progress");
+  assert(!qs.hasClaimable('2026-12-01'), "Reset date has no claimable quests");
+
+  // 3. Analytics summary
+  const summary = AnalyticsService.summarize([
+    { type: 'level_start', ts: 1, level: 1 },
+    { type: 'level_start', ts: 2, level: 2 },
+    { type: 'level_win', ts: 3, level: 1 },
+    { type: 'level_deadlock', ts: 4, level: 2 },
+    { type: 'booster_used', ts: 5, booster: 'shuffle' }
+  ]);
+  assert(summary.totalStarts === 2 && summary.totalWins === 1 && summary.winRatePct === 50, "Analytics summary computes win rate");
+  assert(summary.boostersUsed['shuffle'] === 1, "Analytics tracks booster usage");
+}
+
+function testLevelAuditor() {
+  for (const lv of [179, 282, 476]) {
+    for (let tier = 1; tier <= 5; tier++) {
+      const res = auditLevel(lv, tier, 100);
+      assert(res.ok, `Audit passes for previously failing lv=${lv} tier=${tier}`);
+    }
+  }
+  const rangeRes = auditLevelRange(1, 30, [1, 2, 3, 4, 5], 100);
+  assert(rangeRes.failures.length === 0 && rangeRes.passed === rangeRes.totalChecked, "Audit range 1..30 passes with 0 failures");
+}
+
 console.log("=== Running TypeScript Ball Sort Core Tests ===");
 testCodecRoundtrip();
 testMulticolorMoveAndReject();
@@ -188,6 +319,11 @@ testUndoAndExtraTube();
 testDeadlockReasons();
 testGenerator();
 testProgressionAndMeta();
+testEventThemeScheduling();
+testShuffleAndDifficultyTier();
+testSessionSerialization();
+testAutoFinishQuestsAndAnalytics();
+testLevelAuditor();
 console.log(`=== Result: ${passed} passed, ${failed} failed ===`);
 
 if (failed > 0) {

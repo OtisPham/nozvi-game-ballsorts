@@ -1,4 +1,4 @@
-// Centralized Core UI Color Tokens (Hệ thống màu UI chính).
+// Centralized Core UI Color Tokens.
 // Semantic & functional colors stay consistent across all events.
 
 export const CORE_UI_COLORS = {
@@ -32,15 +32,19 @@ export const CORE_UI_COLORS = {
   lockBadgeBg: 0x1b202c
 } as const;
 
-// Per-Event Theme Palette (Mỗi sự kiện ghi đè các màu trang trí này)
+// Tube visual skin variants (add new event styles here without touching gameplay)
+export type TubeStyle = 'glass' | 'chimney' | 'bamboo';
+
+// Per-Event Theme Palette (Each event overrides these decorative colors)
 export interface EventThemePalette {
-  bg: string;          // Nền bàn chơi
-  hudBg: number;       // Nền thanh HUD trên
-  modalBg: number;     // Nền khung popup/modal
-  accent: number;      // Màu viền/nhấn chủ đạo của sự kiện
-  tubeGlass: number;   // Màu kính ống nghiệm
+  bg: string;          // Board background
+  hudBg: number;       // Top HUD bar background
+  modalBg: number;     // Popup/modal background
+  accent: number;      // Event primary accent/border color
+  tubeGlass: number;   // Tube glass fill color
   tubeGlassAlpha: number;
-  tubeBorder: number;  // Màu viền ống nghiệm
+  tubeBorder: number;  // Tube border color
   tubeBorderAlpha: number;
-  ballColors: string[]; // 9 màu đại diện (0..8)
+  tubeStyle?: TubeStyle; // Tube visual style (default 'glass')
+  ballColors: string[]; // 9 representative ball colors (0..8)
 }

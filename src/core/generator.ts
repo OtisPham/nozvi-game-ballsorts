@@ -4,6 +4,7 @@
 import { LevelSpec, TubeSpec, LockSpec, dump } from './codec';
 import { Level, BoardState, EngineCore, MoveStep } from './engine';
 import { GameSession } from './session';
+import { LevelDifficultyBadge } from './progression';
 import { RNG } from './rng';
 
 export const TUTORIAL: Record<number, number[]> = {
@@ -50,7 +51,12 @@ export class GeneratedLevel {
 }
 
 export class Generator {
-  static paramsForLevel(levelNum: number, rng: RNG): GenParams {
+  static paramsForLevel(
+    levelNum: number,
+    rng: RNG,
+    tier: number = 2,
+    badge: LevelDifficultyBadge = 'NORMAL'
+  ): GenParams {
     const p = new GenParams();
     if (TUTORIAL[levelNum]) {
       const t = TUTORIAL[levelNum];
@@ -65,24 +71,36 @@ export class Generator {
       return p;
     }
 
-    const ramp = Math.max(0.0, Math.min(1.0, (levelNum - 11) / 40.0));
+    const clampedTier = Math.max(1, Math.min(5, tier));
+    const tierOffset = (clampedTier - 2) * 0.12;
+    const badgeBonus = badge === 'VERY_HARD' ? 0.28 : badge === 'HARD' ? 0.15 : 0;
+    const ramp = Math.max(0.0, Math.min(1.25, (levelNum - 11) / 40.0 + tierOffset + badgeBonus));
+
     p.capacity = rng.weightedChoice([4, 5, 6], [41, 34, 25]);
     p.board = rng.weightedChoice([5, 6, 7], [10, 45, 45]);
     p.targets = rng.weightedChoice(
       [10, 11, 12, 13, 14],
-      [48.0 - 20.0 * ramp, 22.0, 15.0 + 6.0 * ramp, 9.0 + 8.0 * ramp, 6.0 + 6.0 * ramp]
+      [Math.max(10, 48.0 - 20.0 * ramp), 22.0, 15.0 + 6.0 * ramp, 9.0 + 8.0 * ramp, 6.0 + 6.0 * ramp]
     );
+    if (badge === 'VERY_HARD') {
+      p.targets = Math.max(p.targets, 12);
+    } else if (badge === 'HARD') {
+      p.targets = Math.max(p.targets, 11);
+    }
+
     const colors = rng.randf() < 0.76 ? 9 : 8;
     p.colors = Math.min(colors, p.targets);
-    const pMyst = 0.25 + 0.30 * ramp;
+    const pMyst = Math.min(0.85, 0.25 + 0.30 * ramp);
     p.mystery = rng.randf() < pMyst ? rng.randiRange(4, 12) : 0;
     p.locks = rng.weightedChoice(
       [0, 1, 2, 3],
-      [41.0 - 12.0 * ramp, 23.0, 29.0 + 6.0 * ramp, 7.0 + 6.0 * ramp]
+      [Math.max(5, 41.0 - 12.0 * ramp), 23.0, 29.0 + 6.0 * ramp, 7.0 + 6.0 * ramp]
     );
-    if (levelNum === 22) {
+    if (levelNum === 22 || badge === 'HARD' || badge === 'VERY_HARD') {
       p.locks = Math.max(p.locks, 1);
     }
+    const maxSafeLocks = Math.max(0, p.board - p.holders_init - 2);
+    p.locks = Math.min(p.locks, maxSafeLocks);
     p.scramble = 2.5 + 1.5 * ramp;
     return p;
   }

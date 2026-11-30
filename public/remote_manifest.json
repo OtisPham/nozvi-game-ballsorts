@@ -1,0 +1,14 @@
+{
+  "minRequiredVersion": "1.0.0",
+  "latestVersion": "1.0.0",
+  "contentVersion": 1,
+  "updateMessage": "Phiên bản mới đã có nhiều sự kiện & màn chơi mới. Vui lòng cập nhật để tiếp tục!",
+  "events": [
+    {
+      "id": "winter_2026",
+      "themeId": "christmas",
+      "startAt": "2026-12-01T00:00:00",
+      "endAt": "2026-12-31T23:59:59"
+    }
+  ]
+}

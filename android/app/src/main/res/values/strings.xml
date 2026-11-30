@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NOZVI Ball Sort</string>
+    <string name="title_activity_main">NOZVI Ball Sort</string>
+    <string name="package_name">com.nozvi.ballsort</string>
+    <string name="custom_url_scheme">com.nozvi.ballsort</string>
+</resources>

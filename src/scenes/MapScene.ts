@@ -4,6 +4,7 @@ import { ProgressionState } from '../core/progression';
 import { MetaState } from '../core/meta';
 import { SoundManager } from '../audio/sound';
 import { EnergyState, MAX_LIVES } from '../core/energy';
+import { CapybaraMascot, resolveAvatarTexture, openAvatarPickerModal } from '../rigby/capybara_mascot';
 
 export class MapScene extends Phaser.Scene {
   private progression!: ProgressionState;
@@ -322,7 +323,25 @@ export class MapScene extends Phaser.Scene {
     g.fillCircle(48, 38, 24);
     g.lineStyle(2, 0x00f5d4, 1);
     g.strokeCircle(48, 38, 24);
-    this.add.text(48, 38, '🐧', { fontSize: '22px' }).setOrigin(0.5);
+    const avKey = resolveAvatarTexture(this, this.settings.avatarId);
+    let avImg: Phaser.GameObjects.Image | null = null;
+    if (avKey) {
+      avImg = this.add.image(48, 38, avKey).setDisplaySize(36, 36);
+    } else {
+      this.add.text(48, 38, '🐧', { fontSize: '22px' }).setOrigin(0.5);
+    }
+    const avZone = this.add.zone(48, 38, 56, 56).setInteractive({ useHandCursor: true });
+    avZone.on('pointerdown', () => {
+      this.soundMgr.playSelect();
+      openAvatarPickerModal(this, this.settings.avatarId, (chosenId, texKey) => {
+        this.settings.avatarId = chosenId;
+        StorageService.save(this.progression, this.meta, this.settings, this.energy);
+        if (avImg && this.textures.exists(texKey)) {
+          avImg.setTexture(texKey).setDisplaySize(36, 36);
+        }
+        this.soundMgr.playCollect();
+      });
+    });
 
     // Spacious top stats bar (right)
     g.fillStyle(0x161f30, 1);
@@ -336,7 +355,7 @@ export class MapScene extends Phaser.Scene {
       color: '#ffd166'
     }).setOrigin(0.5);
 
-    this.add.text(360, 88, 'LEVEL PROGRESSION MAP (Kéo để cuộn)', {
+    this.add.text(360, 88, 'LEVEL PROGRESSION MAP (Drag to scroll)', {
       fontFamily: 'sans-serif',
       fontSize: '14px',
       fontStyle: 'bold',
@@ -351,7 +370,8 @@ export class MapScene extends Phaser.Scene {
     g.lineStyle(1.5, 0x2a3854, 1);
     g.strokeRoundedRect(24, 1036, 672, 86, 20);
 
-    this.add.text(62, 1079, '🧪', { fontSize: '30px' }).setOrigin(0.5);
+    const outfit = this.meta.getTheme().id === 'christmas' ? 'winter' : 'default';
+    new CapybaraMascot(this, 62, 1110, 68, 12, outfit);
 
     this.stageTitleTxt = this.add.text(104, 1064, '', {
       fontFamily: 'sans-serif',
@@ -393,8 +413,8 @@ export class MapScene extends Phaser.Scene {
     this.stageTitleTxt.setText(`Stage ${this.selectedStage}  ·  ${tag}`);
     this.stageSubTxt.setText(
       this.energy.hasLife()
-        ? `⚡ ${this.energy.lives} Mạng · Bấm Play để bắt đầu`
-        : `⚡ Hết mạng! Hồi 1 mạng sau ${this.energy.formatCountdown()}`
+        ? `⚡ ${this.energy.lives} Lives · Tap Play to start`
+        : `⚡ Out of lives! +1 life in ${this.energy.formatCountdown()}`
     );
   }
 

@@ -4,9 +4,13 @@
 export class SoundManager {
   private ctx: AudioContext | null = null;
   public enabled: boolean = true;
+  public musicEnabled: boolean = true;
+  private bgmTimer: number | null = null;
+  private bgmStep: number = 0;
 
-  constructor(enabled: boolean = true) {
+  constructor(enabled: boolean = true, musicEnabled: boolean = true) {
     this.enabled = enabled;
+    this.musicEnabled = musicEnabled;
   }
 
   private initCtx(): AudioContext | null {
@@ -216,5 +220,97 @@ export class SoundManager {
       osc.start(st);
       osc.stop(st + 0.2);
     });
+  }
+
+  // Tiny soft tick when dragging over a valid destination tube
+  playHoverTick(): void {
+    const ctx = this.initCtx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(680, t);
+    osc.frequency.exponentialRampToValueAtTime(920, t + 0.03);
+    gain.gain.setValueAtTime(0.08, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.035);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.04);
+  }
+
+  // Soft airy swoosh when starting drag
+  playWhoosh(): void {
+    const ctx = this.initCtx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(240, t);
+    osc.frequency.exponentialRampToValueAtTime(480, t + 0.08);
+    gain.gain.setValueAtTime(0.09, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.1);
+  }
+
+  // Warm squishy pop on ball landing
+  playBounce(): void {
+    const ctx = this.initCtx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(320, t);
+    osc.frequency.exponentialRampToValueAtTime(520, t + 0.06);
+    gain.gain.setValueAtTime(0.14, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.09);
+  }
+
+  // Gentle chill pentatonic kalimba ambient BGM loop
+  startBGM(): void {
+    if (this.bgmTimer !== null || !this.enabled || !this.musicEnabled) return;
+    // C major pentatonic warm notes (C4, D4, E4, G4, A4, C5, E5)
+    const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 659.25];
+    const pattern = [0, 2, 4, 5, 3, 4, 2, 1, 0, 3, 5, 6, 4, 3, 2, 1];
+
+    this.bgmTimer = window.setInterval(() => {
+      if (!this.enabled || !this.musicEnabled) return;
+      const ctx = this.initCtx();
+      if (!ctx || ctx.state !== 'running') return;
+      const t = ctx.currentTime;
+      const f = scale[pattern[this.bgmStep % pattern.length]];
+      this.bgmStep++;
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.042, t + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.55);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.58);
+    }, 620);
+  }
+
+  stopBGM(): void {
+    if (this.bgmTimer !== null) {
+      window.clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
   }
 }
