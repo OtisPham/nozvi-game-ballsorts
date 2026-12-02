@@ -8,7 +8,11 @@ import { CORE_UI_COLORS } from '../config/ui_colors';
 import { EnergyState, MAX_LIVES, REGEN_MINUTES } from '../core/energy';
 import { DailyQuestState, DAILY_QUESTS } from '../core/quests';
 import { AnalyticsService } from '../core/analytics';
+import { getMascotOverride } from '../core/debug';
 import { CapybaraMascot, resolveAvatarTexture, openAvatarPickerModal } from '../rigby/capybara_mascot';
+import { getScreenLayout, buildBottomNav as renderSharedBottomNav } from './layout';
+import { CampfireFlame } from '../ui/campfire_flame';
+import { getStreakFlameTier, STREAK_FLAME_TIERS } from '../core/streak';
 
 export class HomeScene extends Phaser.Scene {
   private progression!: ProgressionState;
@@ -27,7 +31,7 @@ export class HomeScene extends Phaser.Scene {
     super('HomeScene');
   }
 
-  create() {
+  create(launchData?: { openTab?: 'shop' | 'events' | 'settings' }) {
     const data = StorageService.load();
     this.progression = data.progression;
     this.meta = data.meta;
@@ -37,26 +41,25 @@ export class HomeScene extends Phaser.Scene {
     this.soundMgr = new SoundManager(this.settings.soundEnabled);
 
     this.cameras.main.setBackgroundColor(0x0c111d);
+    this.spawnSnowfallIfThemeActive();
 
-    const extraY = Math.max(0, this.scale.height - 1280);
-    const midShift = Math.round(extraY * 0.42);
+    const layout = getScreenLayout(this);
+    const usableExtraY = Math.max(0, (layout.height - layout.safeTop - layout.safeBottom) - 1280);
+    const midShift = layout.safeTop + Math.round(usableExtraY * 0.42);
 
-    this.buildTopBar();
-    const topBarCount = this.children.list.length;
-    this.buildTitle();
-    this.buildSideIcons();
-    this.buildShowcaseCard();
-    this.buildPlaySection();
-    this.buildLeagueBanner();
-    if (midShift > 0) {
-      for (let i = topBarCount; i < this.children.list.length; i++) {
-        const obj = this.children.list[i] as any;
-        if (typeof obj.y === 'number') {
-          obj.y += midShift;
-        }
-      }
-    }
+    this.buildTopBar(layout.safeTop);
+    this.buildTitle(midShift);
+    this.buildShowcaseCard(midShift);
+    this.buildPlaySection(midShift);
     this.buildBottomNav('play');
+
+    if (launchData?.openTab === 'shop') {
+      this.showGiftShopModal();
+    } else if (launchData?.openTab === 'events') {
+      this.showEventsModal();
+    } else if (launchData?.openTab === 'settings') {
+      this.showSettingsModal();
+    }
 
     this.time.addEvent({
       delay: 1000,
@@ -143,22 +146,22 @@ export class HomeScene extends Phaser.Scene {
     this.scene.start('GameScene', dailyDate ? { level, dailyDate } : { level });
   }
 
-  private buildTopBar() {
+  private buildTopBar(safeTop: number = 0) {
     const g = this.add.graphics();
 
     // Compact Circular Avatar Icon (left, no long name text)
     g.fillStyle(0x161f30, 0.98);
-    g.fillCircle(56, 56, 32);
+    g.fillCircle(56, 56 + safeTop, 32);
     g.lineStyle(2.5, 0x00f5d4, 1);
-    g.strokeCircle(56, 56, 32);
+    g.strokeCircle(56, 56 + safeTop, 32);
     const avKey = resolveAvatarTexture(this, this.settings.avatarId);
     let avImg: Phaser.GameObjects.Image | null = null;
     if (avKey) {
-      avImg = this.add.image(56, 54, avKey).setDisplaySize(48, 48);
+      avImg = this.add.image(56, 54 + safeTop, avKey).setDisplaySize(48, 48);
     } else {
-      this.add.text(56, 54, '🐧', { fontSize: '30px' }).setOrigin(0.5);
+      this.add.text(56, 54 + safeTop, '🐧', { fontSize: '30px' }).setOrigin(0.5);
     }
-    const avZone = this.add.zone(56, 56, 70, 70).setInteractive({ useHandCursor: true });
+    const avZone = this.add.zone(56, 56 + safeTop, 70, 70).setInteractive({ useHandCursor: true });
     avZone.on('pointerdown', () => {
       this.soundMgr.playSelect();
       if (this.activeModal) {
@@ -178,8 +181,8 @@ export class HomeScene extends Phaser.Scene {
 
     // Lv badge tucked at bottom of avatar
     g.fillStyle(0xf59e0b, 1);
-    g.fillRoundedRect(24, 76, 64, 24, 12);
-    this.add.text(56, 88, `Lv.${this.progression.current_level}`, {
+    g.fillRoundedRect(24, 76 + safeTop, 64, 24, 12);
+    this.add.text(56, 88 + safeTop, `Lv.${this.progression.current_level}`, {
       fontFamily: 'sans-serif',
       fontSize: '15px',
       fontStyle: 'bold',
@@ -188,10 +191,10 @@ export class HomeScene extends Phaser.Scene {
 
     // Lives / Energy Pill
     g.fillStyle(0x161f30, 0.95);
-    g.fillRoundedRect(104, 27, 154, 58, 29);
+    g.fillRoundedRect(104, 27 + safeTop, 154, 58, 29);
     g.lineStyle(1.5, 0x2a3854, 1);
-    g.strokeRoundedRect(104, 27, 154, 58, 29);
-    this.energyText = this.add.text(181, 56, '⚡ 5', {
+    g.strokeRoundedRect(104, 27 + safeTop, 154, 58, 29);
+    this.energyText = this.add.text(181, 56 + safeTop, '⚡ 5', {
       fontFamily: 'sans-serif',
       fontSize: '22px',
       fontStyle: 'bold',
@@ -201,62 +204,49 @@ export class HomeScene extends Phaser.Scene {
 
     // Coins Pill
     g.fillStyle(0x161f30, 0.95);
-    g.fillRoundedRect(272, 27, 214, 58, 29);
+    g.fillRoundedRect(272, 27 + safeTop, 214, 58, 29);
     g.lineStyle(1.5, 0x2a3854, 1);
-    g.strokeRoundedRect(272, 27, 214, 58, 29);
-    this.add.text(304, 56, '🪙', { fontSize: '25px' }).setOrigin(0.5);
-    this.coinsText = this.add.text(376, 56, this.meta.coins.toLocaleString('en-US'), {
+    g.strokeRoundedRect(272, 27 + safeTop, 214, 58, 29);
+    this.add.text(304, 56 + safeTop, '🪙', { fontSize: '25px' }).setOrigin(0.5);
+    this.coinsText = this.add.text(376, 56 + safeTop, this.meta.coins.toLocaleString('en-US'), {
       fontFamily: 'sans-serif',
       fontSize: '23px',
       fontStyle: 'bold',
       color: '#ffffff'
     }).setOrigin(0.5);
     g.fillStyle(0x00e5be, 1);
-    g.fillCircle(460, 56, 17);
-    this.add.text(460, 55, '+', { fontSize: '22px', fontStyle: 'bold', color: '#072a23' }).setOrigin(0.5);
+    g.fillCircle(460, 56 + safeTop, 17);
+    this.add.text(460, 55 + safeTop, '+', { fontSize: '22px', fontStyle: 'bold', color: '#072a23' }).setOrigin(0.5);
 
     // Stars Pill
     g.fillStyle(0x161f30, 0.95);
-    g.fillRoundedRect(500, 27, 202, 58, 29);
+    g.fillRoundedRect(500, 27 + safeTop, 202, 58, 29);
     g.lineStyle(1.5, 0x2a3854, 1);
-    g.strokeRoundedRect(500, 27, 202, 58, 29);
-    this.add.text(532, 56, '⭐', { fontSize: '25px' }).setOrigin(0.5);
-    this.starsText = this.add.text(598, 56, `${this.meta.stars}`, {
+    g.strokeRoundedRect(500, 27 + safeTop, 202, 58, 29);
+    this.add.text(532, 56 + safeTop, '⭐', { fontSize: '25px' }).setOrigin(0.5);
+    this.starsText = this.add.text(598, 56 + safeTop, `${this.meta.stars}`, {
       fontFamily: 'sans-serif',
       fontSize: '23px',
       fontStyle: 'bold',
       color: '#ffffff'
     }).setOrigin(0.5);
     g.fillStyle(0x00e5be, 1);
-    g.fillCircle(674, 56, 17);
-    this.add.text(674, 55, '+', { fontSize: '22px', fontStyle: 'bold', color: '#072a23' }).setOrigin(0.5);
+    g.fillCircle(674, 56 + safeTop, 17);
+    this.add.text(674, 55 + safeTop, '+', { fontSize: '22px', fontStyle: 'bold', color: '#072a23' }).setOrigin(0.5);
   }
 
-  private buildTitle() {
-    const g = this.add.graphics();
-    g.fillStyle(0x162238, 1);
-    g.fillRoundedRect(155, 112, 410, 40, 20);
-    g.lineStyle(1.5, 0x2b3e5e, 1);
-    g.strokeRoundedRect(155, 112, 410, 40, 20);
-
-    this.add.text(360, 132, '❄️  FROST SEASON CHAPTER 2  ✨', {
+  private buildTitle(yOffset: number = 0) {
+    this.add.text(360, 148 + yOffset, 'BALL SORT', {
       fontFamily: 'sans-serif',
-      fontSize: '17px',
-      fontStyle: 'bold',
-      color: '#a8dadc'
-    }).setOrigin(0.5);
-
-    this.add.text(360, 192, 'BALL SORT', {
-      fontFamily: 'sans-serif',
-      fontSize: '60px',
+      fontSize: '56px',
       fontStyle: 'bold',
       color: '#3ef2dc'
     }).setOrigin(0.5);
 
-    const questCont = this.add.container(360, 240);
-    const qLabel = this.add.text(0, 0, '★   Q U E S T   ★', {
+    const questCont = this.add.container(360, 200 + yOffset);
+    const qLabel = this.add.text(0, 0, '★  DAILY QUESTS  ★', {
       fontFamily: 'sans-serif',
-      fontSize: '23px',
+      fontSize: '18px',
       fontStyle: 'bold',
       color: '#ffd166'
     }).setOrigin(0.5);
@@ -264,10 +254,10 @@ export class HomeScene extends Phaser.Scene {
     if (this.quests && this.quests.hasClaimable()) {
       const dot = this.add.graphics();
       dot.fillStyle(0xff4757, 1);
-      dot.fillCircle(116, -8, 8);
+      dot.fillCircle(106, -6, 7);
       questCont.add(dot);
     }
-    questCont.setSize(260, 44).setInteractive({ useHandCursor: true });
+    questCont.setSize(240, 40).setInteractive({ useHandCursor: true });
     questCont.on('pointerdown', () => this.showDailyQuestsModal());
   }
 
@@ -378,178 +368,313 @@ export class HomeScene extends Phaser.Scene {
     this.activeModal = m;
   }
 
-  private buildShowcaseCard() {
+  private buildShowcaseCard(yOffset: number = 0) {
+    const flameTier = getStreakFlameTier(this.meta.winStreak);
+
+    // Minimalist spotlight behind the animated Capybara & cozy Streak Campfire
     const g = this.add.graphics();
-    g.fillStyle(0x141d2e, 0.96);
-    g.fillRoundedRect(32, 266, 656, 360, 24);
-    g.lineStyle(1.5, 0x283652, 1);
-    g.strokeRoundedRect(32, 266, 656, 360, 24);
+    g.fillStyle(0x162238, 0.78);
+    g.fillCircle(360, 358 + yOffset, 134);
+    if (flameTier.tier > 0) {
+      g.fillStyle(flameTier.glowInt, 0.06 + flameTier.tier * 0.025);
+      g.fillCircle(360, 358 + yOffset, 130);
+    }
+    g.lineStyle(flameTier.tier > 0 ? 2 : 1.5, flameTier.tier > 0 ? flameTier.colorInt : 0x2b3e5e, flameTier.tier > 0 ? 0.55 : 0.65);
+    g.strokeCircle(360, 358 + yOffset, 134);
 
-    // 2 Glass showcase tubes
-    const drawShowcaseTube = (tx: number, ballIndices: number[]) => {
-      g.fillStyle(0x0c1320, 0.9);
-      g.fillRoundedRect(tx - 42, 294, 84, 224, { tl: 6, tr: 6, bl: 42, br: 42 });
-      g.lineStyle(2.5, 0x3b4d6e, 0.7);
-      g.strokeRoundedRect(tx - 42, 294, 84, 224, { tl: 6, tr: 6, bl: 42, br: 42 });
+    let cozyBubble: Phaser.GameObjects.Container | null = null;
+    let bubbleTimer: Phaser.Time.TimerEvent | null = null;
 
-      const theme = this.meta.getTheme();
-      ballIndices.forEach((bIdx, i) => {
-        const key = theme.useImageSkin
-          ? `ball_${theme.id}_${bIdx}`
-          : `ball_${theme.id}_${bIdx}`;
-        const sp = this.add.sprite(tx, 480 - i * 64, key);
-        sp.setDisplaySize(58, 58);
+    const outfit = this.meta.getTheme().id === 'christmas' ? 'winter' : 'default';
+    const homeMascot = new CapybaraMascot(this, 396, 466 + yOffset, 196, 5, outfit, true, () => {
+      this.soundMgr.enabled = this.settings.soundEnabled;
+      this.soundMgr.playJingle();
+    });
+
+    const showCozyBubble = () => {
+      if (cozyBubble) {
+        cozyBubble.destroy();
+        cozyBubble = null;
+      }
+      if (bubbleTimer) {
+        bubbleTimer.remove(false);
+        bubbleTimer = null;
+      }
+      const quotes: Record<number, string> = {
+        0: 'Lạnh quá... nhóm lửa nhé! 🪵',
+        1: 'Ấm quá~ 🔥',
+        2: 'Lửa cháy thích quá! ✨',
+        3: 'Lửa lớn quá! Ấm ghê~ 🔥',
+        4: 'Lửa huyền thoại rực rỡ! 💙'
+      };
+      const quote = quotes[flameTier.tier] ?? 'Ấm quá~ 🔥';
+      const bCont = this.add.container(396, 236 + yOffset).setDepth(25);
+      const bTxt = this.add.text(0, -2, quote, {
+        fontFamily: 'sans-serif',
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: '#fef3c7'
+      }).setOrigin(0.5);
+      const subHint = this.add.text(0, 16, 'Chạm lửa lần nữa để xem 5 cấp', {
+        fontFamily: 'sans-serif',
+        fontSize: '11px',
+        color: '#94a3b8'
+      }).setOrigin(0.5);
+      const bw = Math.max(bTxt.width, subHint.width) + 28;
+      const bBg = this.add.graphics();
+      bBg.fillStyle(0x0f172a, 0.94);
+      bBg.fillRoundedRect(-bw / 2, -24, bw, 52, 16);
+      bBg.lineStyle(1.5, flameTier.tier > 0 ? flameTier.colorInt : 0x475569, 0.9);
+      bBg.strokeRoundedRect(-bw / 2, -24, bw, 52, 16);
+      bCont.add([bBg, bTxt, subHint]);
+      bCont.setScale(0.7).setAlpha(0);
+      this.tweens.add({
+        targets: bCont,
+        scale: 1,
+        alpha: 1,
+        y: 228 + yOffset,
+        duration: 200,
+        ease: 'Back.easeOut'
+      });
+      cozyBubble = bCont;
+      bubbleTimer = this.time.delayedCall(2400, () => {
+        if (!cozyBubble) return;
+        const target = cozyBubble;
+        cozyBubble = null;
+        bubbleTimer = null;
+        this.tweens.add({
+          targets: target,
+          alpha: 0,
+          y: target.y - 10,
+          duration: 220,
+          onComplete: () => target.destroy()
+        });
       });
     };
 
-    drawShowcaseTube(175, [0, 0, 3]);
-    drawShowcaseTube(545, [6, 6, 1]);
+    // Cozy Campfire beside Capybara (small embers at 1-2 streak -> big blazing hearth at higher streak)
+    new CampfireFlame(this, 286, 444 + yOffset, this.meta.winStreak, {
+      scale: 0.92,
+      depth: 6,
+      showBadge: true,
+      interactive: true,
+      onTap: () => {
+        this.soundMgr.enabled = this.settings.soundEnabled;
+        if (cozyBubble) {
+          cozyBubble.destroy();
+          cozyBubble = null;
+          if (bubbleTimer) {
+            bubbleTimer.remove(false);
+            bubbleTimer = null;
+          }
+          this.soundMgr.playSelect();
+          this.showStreakCampfireModal();
+          return;
+        }
+        this.soundMgr.playFlameIgnite();
+        homeMascot.react('cheer', false);
+        showCozyBubble();
+      }
+    });
 
-    // 2.5D Rigby2D Capybara Mascot centerpiece (auto-switches to winter outfit in Christmas theme)
-    const outfit = this.meta.getTheme().id === 'christmas' ? 'winter' : 'default';
-    new CapybaraMascot(this, 360, 466, 155, 5, outfit);
-
-    // Sort & Chill pill
-    g.fillStyle(0x0e1522, 1);
-    g.fillRoundedRect(290, 474, 140, 30, 15);
-    this.add.text(360, 489, 'Sort & Chill!', {
-      fontFamily: 'sans-serif',
-      fontSize: '14px',
-      fontStyle: 'bold',
-      color: '#ffffff'
-    }).setOrigin(0.5);
-
-    // Event & Gift Exchange sub-bar
-    const isWinter = this.meta.getTheme().id === 'christmas';
-    g.fillStyle(0x0f1624, 1);
-    g.fillRoundedRect(54, 534, 612, 72, 16);
-    g.fillStyle(0x1c273b, 1);
-    g.fillRoundedRect(68, 548, 44, 44, 10);
-    this.add.text(90, 570, isWinter ? '❄️' : '🍊', { fontSize: '22px' }).setOrigin(0.5);
-
-    this.add.text(126, 558, isWinter ? 'Winter Gift Shop' : 'Yuzu Gift Shop', {
-      fontFamily: 'sans-serif',
-      fontSize: '16px',
-      fontStyle: 'bold',
-      color: '#ffffff'
-    }).setOrigin(0, 0.5);
-
+    // 3 compact utility pills below mascot: Gift Shop · Daily Spin · Skins
     const activeTokenStr = () =>
       this.meta.getTheme().id === 'christmas'
-        ? `❄️ ${this.meta.snowflakes} Snowflakes`
-        : `🍊 ${this.meta.yuzu} Yuzu`;
+        ? `❄️ ${this.meta.snowflakes}`
+        : `🍊 ${this.meta.yuzu}`;
 
-    this.tokenCountTxt = this.add.text(126, 582, activeTokenStr(), {
-      fontFamily: 'sans-serif',
-      fontSize: '14px',
-      fontStyle: 'bold',
-      color: '#ffd166'
-    }).setOrigin(0, 0.5);
+    const makePill = (x: number, label: string, fill: number, stroke: number, txtColor: string, onClick: () => void) => {
+      const p = this.add.container(x, 520 + yOffset);
+      const pBg = this.add.graphics();
+      pBg.fillStyle(fill, 0.94);
+      pBg.fillRoundedRect(-78, -21, 156, 42, 14);
+      pBg.lineStyle(1.5, stroke, 0.7);
+      pBg.strokeRoundedRect(-78, -21, 156, 42, 14);
+      const pTxt = this.add.text(0, 0, label, {
+        fontFamily: 'sans-serif',
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: txtColor
+      }).setOrigin(0.5);
+      p.add([pBg, pTxt]);
+      p.setSize(156, 42).setInteractive({ useHandCursor: true });
+      p.on('pointerdown', onClick);
+      return pTxt;
+    };
 
-    // Daily Spin Wheel button
-    const spinBtn = this.add.container(564, 570);
-    const cBg = this.add.graphics();
-    cBg.fillStyle(0xf6d365, 1);
-    cBg.fillRoundedRect(-82, -22, 164, 44, 12);
-    const cTxt = this.add.text(0, 0, '🎡 Daily Spin', {
-      fontFamily: 'sans-serif',
-      fontSize: '16px',
-      fontStyle: 'bold',
-      color: '#3b2606'
-    }).setOrigin(0.5);
-    spinBtn.add([cBg, cTxt]);
-    spinBtn.setSize(164, 44).setInteractive({ useHandCursor: true });
-    spinBtn.on('pointerdown', () => {
+    this.tokenCountTxt = makePill(186, `🎁 ${activeTokenStr()}`, 0x161f30, 0x334155, '#ffd166', () => {
+      this.soundMgr.playSelect();
+      this.showGiftShopModal();
+    });
+
+    makePill(360, '🎡 Spin', 0xf6d365, 0xfde68a, '#3b2606', () => {
       this.soundMgr.playSelect();
       this.showDailySpinModal(() => {
-        this.tokenCountTxt?.setText(activeTokenStr());
+        this.tokenCountTxt?.setText(`🎁 ${activeTokenStr()}`);
       });
+    });
+
+    makePill(534, '🎨 Skins', 0x161f30, 0x334155, '#e2e8f0', () => {
+      this.soundMgr.playSelect();
+      this.showSkinSelectorModal();
     });
   }
 
-  private buildPlaySection() {
+  private showStreakCampfireModal() {
+    if (this.activeModal) {
+      this.activeModal.destroy();
+      this.activeModal = null;
+    }
+
+    const tierInfo = getStreakFlameTier(this.meta.winStreak);
+    const m = this.add.container(360, this.scale.height / 2).setDepth(1200);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 0.82);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
+    bg.fillStyle(0x1b2232, 0.98);
+    bg.fillRoundedRect(-265, -310, 530, 620, 26);
+    bg.lineStyle(2, tierInfo.colorInt, 0.85);
+    bg.strokeRoundedRect(-265, -310, 530, 620, 26);
+    m.add(bg);
+
+    m.add(
+      this.add.text(0, -264, `🔥  ${tierInfo.name.toUpperCase()}`, {
+        fontFamily: 'sans-serif',
+        fontSize: '23px',
+        fontStyle: 'bold',
+        color: tierInfo.colorHex
+      }).setOrigin(0.5)
+    );
+
+    const previewFire = new CampfireFlame(this, 0, -150, this.meta.winStreak, {
+      scale: 1.35,
+      depth: 1201,
+      showBadge: false
+    });
+    m.add(previewFire.container);
+
+    const nextText = tierInfo.nextThreshold !== null
+      ? `Thắng thêm ${tierInfo.nextThreshold - this.meta.winStreak} ván để lên cấp tiếp theo`
+      : 'Bạn đã đạt cấp ngọn lửa tối đa!';
+    m.add(
+      this.add.text(0, -76, `${tierInfo.description}\nChuỗi hiện tại: ${this.meta.winStreak}  ·  Kỷ lục: ${this.meta.bestStreak}\n${nextText}`, {
+        fontFamily: 'sans-serif',
+        fontSize: '14px',
+        color: '#cbd5e1',
+        align: 'center',
+        lineSpacing: 6,
+        wordWrap: { width: 460 }
+      }).setOrigin(0.5)
+    );
+
+    // 5-tier roadmap list
+    STREAK_FLAME_TIERS.forEach((t, idx) => {
+      const rowY = 6 + idx * 46;
+      const isCurrent = t.tier === tierInfo.tier;
+      const isUnlocked = this.meta.winStreak >= t.minStreak;
+      const rangeStr = t.nextThreshold !== null
+        ? (t.minStreak === 0 ? '0' : `${t.minStreak}–${t.nextThreshold - 1}`)
+        : `${t.minStreak}+`;
+
+      const rowG = this.add.graphics();
+      rowG.fillStyle(isCurrent ? 0x223049 : 0x121824, 1);
+      rowG.fillRoundedRect(-225, rowY - 18, 450, 38, 12);
+      if (isCurrent) {
+        rowG.lineStyle(1.5, t.colorInt, 0.9);
+        rowG.strokeRoundedRect(-225, rowY - 18, 450, 38, 12);
+      }
+      m.add(rowG);
+
+      m.add(
+        this.add.text(-206, rowY, `${isUnlocked ? '🔥' : '🪵'}  Cấp ${t.tier}: ${t.name}`, {
+          fontFamily: 'sans-serif',
+          fontSize: '14px',
+          fontStyle: isCurrent ? 'bold' : 'normal',
+          color: isCurrent ? t.colorHex : isUnlocked ? '#e2e8f0' : '#64748b'
+        }).setOrigin(0, 0.5)
+      );
+      m.add(
+        this.add.text(206, rowY, `${rangeStr} ván`, {
+          fontFamily: 'sans-serif',
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color: isCurrent ? t.colorHex : '#94a3b8'
+        }).setOrigin(1, 0.5)
+      );
+    });
+
+    const closeBtn = this.add.text(0, 266, '✕ ĐÓNG', {
+      fontFamily: 'sans-serif',
+      fontSize: '18px',
+      fontStyle: 'bold',
+      color: '#cbd5e1'
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => {
+      if (this.activeModal) {
+        this.activeModal.destroy();
+        this.activeModal = null;
+      }
+    });
+    m.add(closeBtn);
+    this.activeModal = m;
+  }
+
+  private buildPlaySection(yOffset: number = 0) {
     const badge = this.progression.getBadge();
     const diffStr = badge === 'VERY_HARD' ? 'Very Hard' : badge === 'HARD' ? 'Hard' : 'Normal';
 
-    // 1. Left Main Button: PLAY LEVEL N
-    const playBtn = this.add.container(192, 696);
+    // 1. Primary Hero Play Button (centered, bold & clean)
+    const playBtn = this.add.container(360, 636 + yOffset);
     const pBg = this.add.graphics();
     pBg.fillStyle(0x009e82, 1);
-    pBg.fillRoundedRect(-162, -50, 324, 104, 22);
+    pBg.fillRoundedRect(-280, -44, 560, 92, 24);
     pBg.fillStyle(0x1cf2c9, 1);
-    pBg.fillRoundedRect(-162, -54, 324, 98, 22);
+    pBg.fillRoundedRect(-280, -48, 560, 86, 24);
     playBtn.add(pBg);
 
-    const playTitle = this.add.text(-136, -18, `▶  LEVEL ${this.progression.current_level}`, {
+    const playTitle = this.add.text(0, -14, `▶  PLAY LEVEL ${this.progression.current_level}`, {
       fontFamily: 'sans-serif',
-      fontSize: '27px',
+      fontSize: '28px',
       fontStyle: 'bold',
       color: '#062620'
-    }).setOrigin(0, 0.5);
-    const playSub = this.add.text(-136, 16, `Difficulty: ${diffStr}`, {
+    }).setOrigin(0.5);
+    const playSub = this.add.text(0, 18, `Difficulty: ${diffStr}`, {
       fontFamily: 'sans-serif',
-      fontSize: '17px',
+      fontSize: '15px',
       fontStyle: 'bold',
       color: '#0a4a3f'
-    }).setOrigin(0, 0.5);
+    }).setOrigin(0.5);
 
     playBtn.add([playTitle, playSub]);
-    playBtn.setSize(324, 104).setInteractive({ useHandCursor: true });
+    playBtn.setSize(560, 92).setInteractive({ useHandCursor: true });
     playBtn.on('pointerdown', () => {
       this.soundMgr.playSelect();
       this.tryLaunchGame(this.progression.current_level);
     });
 
-    // 2. Right Main Button: DAILY CHALLENGE
+    // 2. Centered secondary Daily Challenge button (Map is in the bottom footer bar)
     const today = new Date().toISOString().slice(0, 10);
     const dailyDone = this.meta.isDailyCompleted(today);
 
-    const dailyBtn = this.add.container(528, 696);
+    const dailyBtn = this.add.container(360, 746 + yOffset);
     const dBg = this.add.graphics();
-    dBg.fillStyle(dailyDone ? 0x2b3a4a : 0xc59225, 1);
-    dBg.fillRoundedRect(-162, -50, 324, 104, 22);
-    dBg.fillStyle(dailyDone ? 0x3b4d63 : 0xf6d365, 1);
-    dBg.fillRoundedRect(-162, -54, 324, 98, 22);
-    dailyBtn.add(dBg);
-
-    const dailyTitle = this.add.text(-136, -18, dailyDone ? '📅  DAILY  ✅' : '📅  DAILY', {
+    dBg.fillStyle(dailyDone ? 0x1e293b : 0xf6d365, 1);
+    dBg.fillRoundedRect(-280, -31, 560, 62, 18);
+    if (dailyDone) {
+      dBg.lineStyle(1.5, 0x334155, 1);
+      dBg.strokeRoundedRect(-280, -31, 560, 62, 18);
+    }
+    const dailyTxt = this.add.text(0, 0, dailyDone ? '📅 DAILY CHALLENGE  ✅' : '📅 DAILY CHALLENGE (+50 🪙)', {
       fontFamily: 'sans-serif',
-      fontSize: '27px',
+      fontSize: '18px',
       fontStyle: 'bold',
       color: dailyDone ? '#00f5d4' : '#3b2606'
-    }).setOrigin(0, 0.5);
-    const dailySub = this.add.text(-136, 16, dailyDone ? `Completed (${today})` : `New every day (+50 🪙)`, {
-      fontFamily: 'sans-serif',
-      fontSize: '17px',
-      fontStyle: 'bold',
-      color: dailyDone ? '#cbd5e1' : '#5c3c09'
-    }).setOrigin(0, 0.5);
-
-    dailyBtn.add([dailyTitle, dailySub]);
-    dailyBtn.setSize(324, 104).setInteractive({ useHandCursor: true });
+    }).setOrigin(0.5);
+    dailyBtn.add([dBg, dailyTxt]);
+    dailyBtn.setSize(560, 62).setInteractive({ useHandCursor: true });
     dailyBtn.on('pointerdown', () => {
       this.soundMgr.playSelect();
       this.tryLaunchGame(15, today);
-    });
-
-    // 3. Secondary Wide Button: LEVEL MAP
-    const mapBtn = this.add.container(360, 798);
-    const mBg = this.add.graphics();
-    mBg.fillStyle(0x161f30, 1);
-    mBg.fillRoundedRect(-328, -32, 656, 64, 18);
-    mBg.lineStyle(1.5, 0x283652, 1);
-    mBg.strokeRoundedRect(-328, -32, 656, 64, 18);
-    const mTxt = this.add.text(0, 0, '🧭  VIEW LEVEL MAP', {
-      fontFamily: 'sans-serif',
-      fontSize: '20px',
-      fontStyle: 'bold',
-      color: '#e2e8f0'
-    }).setOrigin(0.5);
-    mapBtn.add([mBg, mTxt]);
-    mapBtn.setSize(656, 64).setInteractive({ useHandCursor: true });
-    mapBtn.on('pointerdown', () => {
-      this.soundMgr.playSelect();
-      this.scene.start('MapScene');
     });
   }
 
@@ -1087,47 +1212,242 @@ export class HomeScene extends Phaser.Scene {
   }
 
   private buildBottomNav(activeTab: 'shop' | 'events' | 'play' | 'map' | 'settings') {
-    const extraY = Math.max(0, this.scale.height - 1280);
-    const g = this.add.graphics();
-    g.fillStyle(0x0f1624, 0.98);
-    g.fillRoundedRect(14, 1122 + extraY, 692, 134, 28);
-    g.lineStyle(1.5, 0x25324d, 1);
-    g.strokeRoundedRect(14, 1122 + extraY, 692, 134, 28);
+    renderSharedBottomNav(this, activeTab, this.soundMgr, {
+      shop: () => this.showGiftShopModal(),
+      events: () => this.showEventsModal(),
+      play: () => {},
+      map: () => this.scene.start('MapScene'),
+      settings: () => this.showSettingsModal()
+    });
+  }
 
-    const tabs: { id: string; x: number; icon: string; label: string; action: () => void }[] = [
-      { id: 'shop', x: 90, icon: '🏪', label: 'Shop', action: () => this.showSkinSelectorModal() },
-      { id: 'events', x: 225, icon: '🎉', label: 'Events', action: () => this.tryLaunchGame(15, new Date().toISOString().slice(0, 10)) },
-      { id: 'play', x: 360, icon: '🏠', label: 'Play', action: () => {} },
-      { id: 'map', x: 495, icon: '🧭', label: 'Map', action: () => this.scene.start('MapScene') },
-      { id: 'settings', x: 630, icon: '⚙️', label: 'Game', action: () => this.tryLaunchGame(this.progression.current_level) }
+  private showEventsModal() {
+    if (this.activeModal) {
+      this.activeModal.destroy();
+      this.activeModal = null;
+    }
+    const m = this.add.container(360, this.scale.height / 2).setDepth(500);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 0.82);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
+    bg.fillStyle(0x161f30, 0.98);
+    bg.fillRoundedRect(-275, -240, 550, 480, 24);
+    bg.lineStyle(2, 0xf6d365, 0.85);
+    bg.strokeRoundedRect(-275, -240, 550, 480, 24);
+    m.add(bg);
+
+    m.add(this.add.text(0, -190, '🎉  EVENTS & REWARDS', {
+      fontFamily: 'sans-serif',
+      fontSize: '26px',
+      fontStyle: 'bold',
+      color: '#ffd166'
+    }).setOrigin(0.5));
+
+    const today = new Date().toISOString().slice(0, 10);
+    const dailyDone = this.meta.isDailyCompleted(today);
+    const items = [
+      {
+        y: -95,
+        title: dailyDone ? '📅 Daily Challenge (Completed ✅)' : '📅 Daily Challenge (+50 🪙)',
+        sub: 'Play today’s curated challenge level',
+        fill: dailyDone ? 0x1e293b : 0xf6d365,
+        txtColor: dailyDone ? '#00f5d4' : '#3b2606',
+        subColor: dailyDone ? '#94a3b8' : '#5c3c09',
+        onClick: () => {
+          this.activeModal?.destroy();
+          this.activeModal = null;
+          this.tryLaunchGame(15, today);
+        }
+      },
+      {
+        y: 5,
+        title: '🎡 Daily Spin Wheel',
+        sub: 'Spin for Coins, Boosters & Event Tokens',
+        fill: 0x1e293b,
+        txtColor: '#ffffff',
+        subColor: '#94a3b8',
+        onClick: () => this.showDailySpinModal()
+      },
+      {
+        y: 105,
+        title: '★ Daily Quests',
+        sub: 'Complete goals to claim bonus rewards',
+        fill: 0x1e293b,
+        txtColor: '#ffd166',
+        subColor: '#94a3b8',
+        onClick: () => this.showDailyQuestsModal()
+      }
     ];
 
-    tabs.forEach(t => {
-      const isAct = t.id === activeTab;
-      const tc = this.add.container(t.x, 1189 + extraY);
-      if (isAct) {
-        const actBg = this.add.graphics();
-        actBg.fillStyle(0x1c283d, 1);
-        actBg.fillRoundedRect(-58, -60, 116, 118, 22);
-        actBg.fillStyle(0x00e5be, 1);
-        actBg.fillCircle(0, -24, 33);
-        tc.add(actBg);
-      }
-
-      const ic = this.add.text(0, isAct ? -24 : -14, t.icon, { fontSize: isAct ? '32px' : '30px' }).setOrigin(0.5);
-      const lb = this.add.text(0, 32, t.label, {
+    items.forEach(it => {
+      const btn = this.add.container(0, it.y);
+      const bBg = this.add.graphics();
+      bBg.fillStyle(it.fill, 1);
+      bBg.fillRoundedRect(-235, -38, 470, 76, 16);
+      bBg.lineStyle(1.5, 0x334155, 0.9);
+      bBg.strokeRoundedRect(-235, -38, 470, 76, 16);
+      const t1 = this.add.text(-210, -12, it.title, {
         fontFamily: 'sans-serif',
-        fontSize: '17px',
+        fontSize: '18px',
         fontStyle: 'bold',
-        color: isAct ? '#ffffff' : '#8b9ab0'
-      }).setOrigin(0.5);
-      tc.add([ic, lb]);
-      tc.setSize(120, 120).setInteractive({ useHandCursor: true });
-      tc.on('pointerdown', () => {
+        color: it.txtColor
+      }).setOrigin(0, 0.5);
+      const t2 = this.add.text(-210, 16, it.sub, {
+        fontFamily: 'sans-serif',
+        fontSize: '13px',
+        color: it.subColor
+      }).setOrigin(0, 0.5);
+      btn.add([bBg, t1, t2]);
+      btn.setSize(470, 76).setInteractive({ useHandCursor: true });
+      btn.on('pointerdown', () => {
         this.soundMgr.playSelect();
-        t.action();
+        it.onClick();
       });
+      m.add(btn);
     });
+
+    const closeBtn = this.add.text(0, 195, '✕ CLOSE', {
+      fontFamily: 'sans-serif',
+      fontSize: '20px',
+      fontStyle: 'bold',
+      color: '#cbd5e1'
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => {
+      m.destroy();
+      this.activeModal = null;
+    });
+    m.add(closeBtn);
+    this.activeModal = m;
+  }
+
+  private showSettingsModal() {
+    if (this.activeModal) {
+      this.activeModal.destroy();
+      this.activeModal = null;
+    }
+    const m = this.add.container(360, this.scale.height / 2).setDepth(500);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 0.82);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
+    bg.fillStyle(0x161f30, 0.98);
+    bg.fillRoundedRect(-260, -270, 520, 540, 24);
+    bg.lineStyle(2, 0x38bdf8, 0.85);
+    bg.strokeRoundedRect(-260, -270, 520, 540, 24);
+    m.add(bg);
+
+    m.add(this.add.text(0, -220, '⚙️  SETTINGS', {
+      fontFamily: 'sans-serif',
+      fontSize: '28px',
+      fontStyle: 'bold',
+      color: '#ffffff'
+    }).setOrigin(0.5));
+
+    const makeToggleRow = (y: number, label: string, getVal: () => boolean, onToggle: () => void) => {
+      const row = this.add.container(0, y);
+      const rBg = this.add.graphics();
+      rBg.fillStyle(0x0f1624, 0.95);
+      rBg.fillRoundedRect(-220, -32, 440, 64, 16);
+      rBg.lineStyle(1, 0x26324d, 0.9);
+      rBg.strokeRoundedRect(-220, -32, 440, 64, 16);
+
+      const lbl = this.add.text(-196, 0, label, {
+        fontFamily: 'sans-serif',
+        fontSize: '18px',
+        fontStyle: 'bold',
+        color: '#e2e8f0'
+      }).setOrigin(0, 0.5);
+
+      // Animated Toggle Switch (64x34 track + sliding knob)
+      const switchCont = this.add.container(166, 0);
+      const track = this.add.graphics();
+      const knob = this.add.graphics();
+      knob.fillStyle(0xffffff, 1);
+      knob.fillCircle(0, 0, 13);
+      knob.fillStyle(0x000000, 0.12);
+      knob.fillCircle(0, 2, 13);
+      knob.fillStyle(0xffffff, 1);
+      knob.fillCircle(0, 0, 13);
+
+      const drawTrack = (on: boolean) => {
+        track.clear();
+        track.fillStyle(on ? 0x00e5be : 0x334155, 1);
+        track.fillRoundedRect(-32, -17, 64, 34, 17);
+        track.lineStyle(1.5, on ? 0x55efc4 : 0x475569, 0.9);
+        track.strokeRoundedRect(-32, -17, 64, 34, 17);
+      };
+
+      const initOn = getVal();
+      drawTrack(initOn);
+      knob.setX(initOn ? 15 : -15);
+      switchCont.add([track, knob]);
+
+      row.add([rBg, lbl, switchCont]);
+      row.setSize(440, 64).setInteractive({ useHandCursor: true });
+      row.on('pointerdown', () => {
+        onToggle();
+        StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+        const nowOn = getVal();
+        drawTrack(nowOn);
+        this.tweens.killTweensOf(knob);
+        this.tweens.add({
+          targets: knob,
+          x: nowOn ? 15 : -15,
+          duration: 130,
+          ease: 'Quad.easeOut'
+        });
+        this.soundMgr.playSelect();
+      });
+      m.add(row);
+    };
+
+    makeToggleRow(-135, '🔊 Sound Effects', () => this.settings.soundEnabled, () => {
+      this.settings.soundEnabled = !this.settings.soundEnabled;
+      this.soundMgr.enabled = this.settings.soundEnabled;
+    });
+
+    makeToggleRow(-60, '🎵 Background Music', () => this.settings.musicEnabled !== false, () => {
+      this.settings.musicEnabled = this.settings.musicEnabled === false;
+      this.soundMgr.musicEnabled = this.settings.musicEnabled;
+    });
+
+    makeToggleRow(15, '👁️ Color-Blind Symbols', () => this.settings.colorBlindSymbols, () => {
+      this.settings.colorBlindSymbols = !this.settings.colorBlindSymbols;
+      this.settings.userToggledSymbols = true;
+    });
+
+    const resetBtn = this.add.container(0, 105);
+    const rBg = this.add.graphics();
+    rBg.fillStyle(0x7f1d1d, 0.9);
+    rBg.fillRoundedRect(-220, -28, 440, 56, 14);
+    const rTxt = this.add.text(0, 0, '⚠️ Reset All Progress', {
+      fontFamily: 'sans-serif',
+      fontSize: '17px',
+      fontStyle: 'bold',
+      color: '#fecaca'
+    }).setOrigin(0.5);
+    resetBtn.add([rBg, rTxt]);
+    resetBtn.setSize(440, 56).setInteractive({ useHandCursor: true });
+    resetBtn.on('pointerdown', () => {
+      if (typeof window !== 'undefined' && !window.confirm('Reset all game progress?')) return;
+      StorageService.reset();
+      m.destroy();
+      this.activeModal = null;
+      this.scene.restart();
+    });
+    m.add(resetBtn);
+
+    const closeBtn = this.add.text(0, 210, '✕ CLOSE', {
+      fontFamily: 'sans-serif',
+      fontSize: '20px',
+      fontStyle: 'bold',
+      color: '#cbd5e1'
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => {
+      m.destroy();
+      this.activeModal = null;
+    });
+    m.add(closeBtn);
+    this.activeModal = m;
   }
 
   private showSkinSelectorModal() {
@@ -1313,5 +1633,45 @@ export class HomeScene extends Phaser.Scene {
     });
     m.add(closeBtn);
     this.activeModal = m;
+  }
+
+  private spawnSnowfallIfThemeActive() {
+    const override = getMascotOverride();
+    const isWinterTheme = override === 'event' || (override === 'auto' && this.meta.getTheme().id === 'christmas');
+    if (!isWinterTheme) return;
+
+    const w = this.scale.width || 720;
+    const h = this.scale.height || 1280;
+    for (let i = 0; i < 20; i++) {
+      const startX = Phaser.Math.Between(16, w - 16);
+      const startY = Phaser.Math.Between(-80, h);
+      const radius = Phaser.Math.FloatBetween(1.6, 3.6);
+      const alpha = Phaser.Math.FloatBetween(0.18, 0.48);
+      const flake = this.add.circle(startX, startY, radius, 0xe2e8f0, alpha).setDepth(1);
+      const dur = Phaser.Math.Between(7000, 12500);
+      const drift = Phaser.Math.Between(-28, 28);
+      const firstFrac = Math.max(0.1, (h + 24 - startY) / (h + 104));
+
+      this.tweens.add({
+        targets: flake,
+        y: h + 24,
+        x: startX + drift,
+        duration: Math.round(dur * firstFrac),
+        ease: 'Linear',
+        onComplete: () => {
+          if (!flake.scene) return;
+          flake.y = -20;
+          flake.x = Phaser.Math.Between(16, w - 16);
+          this.tweens.add({
+            targets: flake,
+            y: h + 24,
+            x: flake.x + drift,
+            duration: dur,
+            repeat: -1,
+            ease: 'Linear'
+          });
+        }
+      });
+    }
   }
 }

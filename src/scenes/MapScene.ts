@@ -5,6 +5,7 @@ import { MetaState } from '../core/meta';
 import { SoundManager } from '../audio/sound';
 import { EnergyState, MAX_LIVES } from '../core/energy';
 import { CapybaraMascot, resolveAvatarTexture, openAvatarPickerModal } from '../rigby/capybara_mascot';
+import { getScreenLayout, buildBottomNav as renderSharedBottomNav, ScreenLayout } from './layout';
 
 export class MapScene extends Phaser.Scene {
   private progression!: ProgressionState;
@@ -12,6 +13,7 @@ export class MapScene extends Phaser.Scene {
   private settings!: GameSettings;
   private energy!: EnergyState;
   private soundMgr!: SoundManager;
+  private layout!: ScreenLayout;
 
   private mapContainer!: Phaser.GameObjects.Container;
   private selectedStage: number = 1;
@@ -35,6 +37,7 @@ export class MapScene extends Phaser.Scene {
 
     this.selectedStage = this.progression.current_level;
     this.cameras.main.setBackgroundColor(0x0b111c);
+    this.layout = getScreenLayout(this);
 
     this.buildScrollableMap();
     this.buildTopOverlayBar();
@@ -289,7 +292,9 @@ export class MapScene extends Phaser.Scene {
     let dragging = false;
 
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (p.y > 120 && p.y < 1030) {
+      const headerBottom = 118 + this.layout.safeTop;
+      const previewTop = this.layout.footerY - 112;
+      if (p.y > headerBottom && p.y < previewTop) {
         dragging = true;
         lastY = p.y;
       }
@@ -314,23 +319,24 @@ export class MapScene extends Phaser.Scene {
   }
 
   private buildTopOverlayBar() {
+    const safeTop = this.layout.safeTop;
     const g = this.add.graphics();
     g.fillStyle(0x0b111c, 0.92);
-    g.fillRect(0, 0, 720, 118);
+    g.fillRect(0, 0, 720, 118 + safeTop);
 
     // Compact circular avatar icon (left)
     g.fillStyle(0x161f30, 1);
-    g.fillCircle(48, 38, 24);
+    g.fillCircle(48, 38 + safeTop, 24);
     g.lineStyle(2, 0x00f5d4, 1);
-    g.strokeCircle(48, 38, 24);
+    g.strokeCircle(48, 38 + safeTop, 24);
     const avKey = resolveAvatarTexture(this, this.settings.avatarId);
     let avImg: Phaser.GameObjects.Image | null = null;
     if (avKey) {
-      avImg = this.add.image(48, 38, avKey).setDisplaySize(36, 36);
+      avImg = this.add.image(48, 38 + safeTop, avKey).setDisplaySize(36, 36);
     } else {
-      this.add.text(48, 38, '🐧', { fontSize: '22px' }).setOrigin(0.5);
+      this.add.text(48, 38 + safeTop, '🐧', { fontSize: '22px' }).setOrigin(0.5);
     }
-    const avZone = this.add.zone(48, 38, 56, 56).setInteractive({ useHandCursor: true });
+    const avZone = this.add.zone(48, 38 + safeTop, 56, 56).setInteractive({ useHandCursor: true });
     avZone.on('pointerdown', () => {
       this.soundMgr.playSelect();
       openAvatarPickerModal(this, this.settings.avatarId, (chosenId, texKey) => {
@@ -345,17 +351,17 @@ export class MapScene extends Phaser.Scene {
 
     // Spacious top stats bar (right)
     g.fillStyle(0x161f30, 1);
-    g.fillRoundedRect(88, 14, 612, 48, 24);
+    g.fillRoundedRect(88, 14 + safeTop, 612, 48, 24);
     g.lineStyle(1.5, 0x2b3e5e, 1);
-    g.strokeRoundedRect(88, 14, 612, 48, 24);
-    this.add.text(394, 38, `⚡ ${this.energy.lives}      🪙 ${this.meta.coins.toLocaleString('en-US')}      ⭐ ${this.meta.stars}`, {
+    g.strokeRoundedRect(88, 14 + safeTop, 612, 48, 24);
+    this.add.text(394, 38 + safeTop, `⚡ ${this.energy.lives}      🪙 ${this.meta.coins.toLocaleString('en-US')}      ⭐ ${this.meta.stars}`, {
       fontFamily: 'sans-serif',
       fontSize: '18px',
       fontStyle: 'bold',
       color: '#ffd166'
     }).setOrigin(0.5);
 
-    this.add.text(360, 88, 'LEVEL PROGRESSION MAP (Drag to scroll)', {
+    this.add.text(360, 88 + safeTop, 'LEVEL PROGRESSION MAP (Drag to scroll)', {
       fontFamily: 'sans-serif',
       fontSize: '14px',
       fontStyle: 'bold',
@@ -364,30 +370,30 @@ export class MapScene extends Phaser.Scene {
   }
 
   private buildStagePreviewBar() {
-    const extraY = Math.max(0, this.scale.height - 1280);
+    const previewTop = this.layout.footerY - 112;
     const g = this.add.graphics();
     g.fillStyle(0x151e2e, 0.96);
-    g.fillRoundedRect(20, 1014 + extraY, 680, 98, 22);
+    g.fillRoundedRect(20, previewTop, 680, 98, 22);
     g.lineStyle(1.5, 0x2a3854, 1);
-    g.strokeRoundedRect(20, 1014 + extraY, 680, 98, 22);
+    g.strokeRoundedRect(20, previewTop, 680, 98, 22);
 
     const outfit = this.meta.getTheme().id === 'christmas' ? 'winter' : 'default';
-    new CapybaraMascot(this, 62, 1094 + extraY, 72, 12, outfit);
+    new CapybaraMascot(this, 62, previewTop + 86, 72, 12, outfit);
 
-    this.stageTitleTxt = this.add.text(104, 1046 + extraY, '', {
+    this.stageTitleTxt = this.add.text(104, previewTop + 32, '', {
       fontFamily: 'sans-serif',
       fontSize: '25px',
       fontStyle: 'bold',
       color: '#ffffff'
     }).setOrigin(0, 0.5);
 
-    this.stageSubTxt = this.add.text(104, 1080 + extraY, '', {
+    this.stageSubTxt = this.add.text(104, previewTop + 66, '', {
       fontFamily: 'sans-serif',
       fontSize: '17px',
       color: '#a8dadc'
     }).setOrigin(0, 0.5);
 
-    const playBtn = this.add.container(586, 1063 + extraY);
+    const playBtn = this.add.container(586, previewTop + 49);
     const pBg = this.add.graphics();
     pBg.fillStyle(0x00e5be, 1);
     pBg.fillRoundedRect(-94, -32, 188, 64, 18);
@@ -420,46 +426,12 @@ export class MapScene extends Phaser.Scene {
   }
 
   private buildBottomNav() {
-    const extraY = Math.max(0, this.scale.height - 1280);
-    const g = this.add.graphics();
-    g.fillStyle(0x0f1624, 0.98);
-    g.fillRoundedRect(14, 1122 + extraY, 692, 134, 28);
-    g.lineStyle(1.5, 0x25324d, 1);
-    g.strokeRoundedRect(14, 1122 + extraY, 692, 134, 28);
-
-    const tabs = [
-      { id: 'home', x: 90, icon: '🏠', label: 'Home', action: () => this.scene.start('HomeScene') },
-      { id: 'events', x: 225, icon: '🎉', label: 'Daily', action: () => this.scene.start('GameScene', { level: 15, dailyDate: new Date().toISOString().slice(0, 10) }) },
-      { id: 'map', x: 360, icon: '🧭', label: 'Map', action: () => {} },
-      { id: 'play', x: 495, icon: '🎮', label: 'Play', action: () => this.scene.start('GameScene', { level: this.selectedStage }) },
-      { id: 'back', x: 630, icon: '📊', label: 'Rank', action: () => this.scene.start('HomeScene') }
-    ];
-
-    tabs.forEach(t => {
-      const isAct = t.id === 'map';
-      const tc = this.add.container(t.x, 1189 + extraY);
-      if (isAct) {
-        const actBg = this.add.graphics();
-        actBg.fillStyle(0x1c283d, 1);
-        actBg.fillRoundedRect(-58, -60, 116, 118, 22);
-        actBg.fillStyle(0x00e5be, 1);
-        actBg.fillCircle(0, -24, 33);
-        tc.add(actBg);
-      }
-
-      const ic = this.add.text(0, isAct ? -24 : -14, t.icon, { fontSize: isAct ? '32px' : '30px' }).setOrigin(0.5);
-      const lb = this.add.text(0, 32, t.label, {
-        fontFamily: 'sans-serif',
-        fontSize: '17px',
-        fontStyle: 'bold',
-        color: isAct ? '#ffffff' : '#8b9ab0'
-      }).setOrigin(0.5);
-      tc.add([ic, lb]);
-      tc.setSize(120, 120).setInteractive({ useHandCursor: true });
-      tc.on('pointerdown', () => {
-        this.soundMgr.playSelect();
-        t.action();
-      });
+    renderSharedBottomNav(this, 'map', this.soundMgr, {
+      shop: () => this.scene.start('HomeScene', { openTab: 'shop' }),
+      events: () => this.scene.start('HomeScene', { openTab: 'events' }),
+      play: () => this.scene.start('HomeScene'),
+      map: () => {},
+      settings: () => this.scene.start('HomeScene', { openTab: 'settings' })
     });
   }
 }

@@ -325,4 +325,114 @@ export class SoundManager {
       this.bgmTimer = null;
     }
   }
+
+  // Soft festive bell jingle when tapping the Noel Capybara mascot
+  playJingle(): void {
+    const ctx = this.initCtx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const notes = [
+      { f: 1567.98, off: 0.0, d: 0.16 }, // G6
+      { f: 1975.53, off: 0.07, d: 0.20 }, // B6
+      { f: 2637.02, off: 0.14, d: 0.28 }  // E7
+    ];
+    notes.forEach(n => {
+      const osc = ctx.createOscillator();
+      const overtone = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const st = t + n.off;
+
+      osc.type = 'sine';
+      overtone.type = 'triangle';
+      osc.frequency.setValueAtTime(n.f, st);
+      overtone.frequency.setValueAtTime(n.f * 2, st);
+
+      gain.gain.setValueAtTime(0.001, st);
+      gain.gain.linearRampToValueAtTime(0.11, st + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0008, st + n.d);
+
+      osc.connect(gain);
+      overtone.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(st);
+      overtone.start(st);
+      osc.stop(st + n.d + 0.02);
+      overtone.stop(st + n.d + 0.02);
+    });
+  }
+
+  // Warm campfire ignite / cozy crackle + ascending chime
+  playFlameIgnite(): void {
+    const ctx = this.initCtx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+
+    // Warm low whoosh sweep
+    const sweepOsc = ctx.createOscillator();
+    const sweepGain = ctx.createGain();
+    sweepOsc.type = 'triangle';
+    sweepOsc.frequency.setValueAtTime(160, t);
+    sweepOsc.frequency.exponentialRampToValueAtTime(420, t + 0.14);
+    sweepGain.gain.setValueAtTime(0.001, t);
+    sweepGain.gain.linearRampToValueAtTime(0.14, t + 0.03);
+    sweepGain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    sweepOsc.connect(sweepGain);
+    sweepGain.connect(ctx.destination);
+    sweepOsc.start(t);
+    sweepOsc.stop(t + 0.2);
+
+    // Gentle warm ember sparkle notes (E5 -> G#5 -> B5)
+    const notes = [
+      { f: 659.25, off: 0.04, d: 0.14 },
+      { f: 830.61, off: 0.10, d: 0.18 },
+      { f: 987.77, off: 0.16, d: 0.24 }
+    ];
+    notes.forEach(n => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const st = t + n.off;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.f, st);
+      gain.gain.setValueAtTime(0.001, st);
+      gain.gain.linearRampToValueAtTime(0.09, st + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0008, st + n.d);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(st);
+      osc.stop(st + n.d + 0.02);
+    });
+  }
+
+  // Brighter ascending flare when streak campfire levels up on Victory
+  playFlameLevelUp(): void {
+    const ctx = this.initCtx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const notes = [
+      { f: 523.25, off: 0.0, d: 0.14 },  // C5
+      { f: 659.25, off: 0.07, d: 0.16 }, // E5
+      { f: 783.99, off: 0.14, d: 0.18 }, // G5
+      { f: 1046.5, off: 0.22, d: 0.34 }  // C6
+    ];
+    notes.forEach(n => {
+      const osc = ctx.createOscillator();
+      const overtone = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const st = t + n.off;
+      osc.type = 'triangle';
+      overtone.type = 'sine';
+      osc.frequency.setValueAtTime(n.f, st);
+      overtone.frequency.setValueAtTime(n.f * 1.5, st);
+      gain.gain.setValueAtTime(0.001, st);
+      gain.gain.linearRampToValueAtTime(0.13, st + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0008, st + n.d);
+      osc.connect(gain);
+      overtone.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(st);
+      overtone.start(st);
+      osc.stop(st + n.d + 0.02);
+      overtone.stop(st + n.d + 0.02);
+    });
+  }
 }

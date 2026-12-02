@@ -5,7 +5,7 @@ import { ProgressionState } from './progression';
 import { MetaState } from './meta';
 import { EnergyState, MAX_LIVES } from './energy';
 import { DailyQuestState } from './quests';
-import { BoardState, Level } from './engine';
+import { BoardState, Level, MAX_COLUMNS } from './engine';
 import { LockSpec } from './codec';
 import { GameSession } from './session';
 
@@ -44,6 +44,11 @@ export interface GameSettings {
 export class StorageService {
   private static readonly SAVE_KEY = 'nozvi_ballsort_save_v1';
   private static readonly SESSION_KEY = 'nozvi_ballsort_session_v1';
+  private static readonly DAILY_SESSION_KEY = 'nozvi_ballsort_daily_session_v1';
+
+  private static getSessionKey(isDailyMode: boolean): string {
+    return isDailyMode ? this.DAILY_SESSION_KEY : this.SESSION_KEY;
+  }
 
   static load(): {
     progression: ProgressionState;
@@ -80,6 +85,7 @@ export class StorageService {
         prog.max_unlocked_level = data.progression.max_unlocked_level || 1;
         prog.tier = data.progression.tier || 2;
         prog.streak = data.progression.streak || 0;
+        prog.consecutive_fails = data.progression.consecutive_fails || 0;
         prog.total_wins = data.progression.total_wins || 0;
         prog.total_fails = data.progression.total_fails || 0;
       }
@@ -151,6 +157,7 @@ export class StorageService {
           max_unlocked_level: progression.max_unlocked_level,
           tier: progression.tier,
           streak: progression.streak,
+          consecutive_fails: progression.consecutive_fails,
           total_wins: progression.total_wins,
           total_fails: progression.total_fails
         },
@@ -213,6 +220,7 @@ export class StorageService {
     try {
       localStorage.removeItem(this.SAVE_KEY);
       localStorage.removeItem(this.SESSION_KEY);
+      localStorage.removeItem(this.DAILY_SESSION_KEY);
     } catch (e) {
       console.warn('Failed to reset localStorage', e);
     }
@@ -262,20 +270,50 @@ export class StorageService {
       const level = Level.fromString(snap.levelSpec);
       if (!level) return null;
 
+      const rawState = snap.state;
+      if (
+        !Array.isArray(rawState.cols) ||
+        !Array.isArray(rawState.targets) ||
+        !Array.isArray(rawState.caps) ||
+        !Array.isArray(rawState.gone) ||
+        !Array.isArray(rawState.locks)
+      ) {
+        return null;
+      }
+
+      const n = rawState.cols.length;
+      if (
+        n < level.board_count ||
+        n > MAX_COLUMNS ||
+        rawState.targets.length !== n ||
+        rawState.caps.length !== n ||
+        rawState.gone.length !== n ||
+        rawState.locks.length !== n
+      ) {
+        return null;
+      }
+
+      const done = rawState.done ?? 0;
+      if (typeof done !== 'number' || !Number.isInteger(done) || done < 0 || done > level.total_targets) {
+        return null;
+      }
+
       const st = new BoardState();
-      st.cols = snap.state.cols.map(c => [...c]);
-      st.targets = [...snap.state.targets];
-      st.caps = [...snap.state.caps];
-      st.gone = [...snap.state.gone];
-      st.locks = snap.state.locks.map(lk =>
+      st.cols = rawState.cols.map(c => [...c]);
+      st.targets = [...rawState.targets];
+      st.caps = [...rawState.caps];
+      st.gone = [...rawState.gone];
+      st.locks = rawState.locks.map(lk =>
         lk ? new LockSpec(lk.kind, lk.count, lk.color) : null
       );
-      st.done = snap.state.done || 0;
-      st.collected_colors = [...(snap.state.collected_colors || [])];
-      st.extra_used = Boolean(snap.state.extra_used);
+      st.done = done;
+      st.collected_colors = [...(rawState.collected_colors || [])];
+      st.extra_used = Boolean(rawState.extra_used);
 
-      if (st.cols.length < level.board_count || st.cols.length !== st.targets.length) {
-        return null;
+      for (let i = 0; i < n; i++) {
+        if (!Array.isArray(st.cols[i]) || typeof st.caps[i] !== 'number' || st.caps[i] < 0 || st.cols[i].length > st.caps[i]) {
+          return null;
+        }
       }
 
       const session = GameSession.restore(level, st, snap.undosUsed || 0, snap.moves || 0);
@@ -301,7 +339,7 @@ export class StorageService {
     try {
       if (typeof localStorage === 'undefined') return;
       const snap = this.serializeSession(session, levelNumber, isDailyMode, dailyDateStr, elapsedMs);
-      localStorage.setItem(this.SESSION_KEY, JSON.stringify(snap));
+      localStorage.setItem(this.getSessionKey(isDailyMode), JSON.stringify(snap));
     } catch (e) {
       console.warn('Failed to save mid-game session', e);
     }
@@ -314,7 +352,7 @@ export class StorageService {
   ): { session: GameSession; elapsedMs: number } | null {
     try {
       if (typeof localStorage === 'undefined') return null;
-      const raw = localStorage.getItem(this.SESSION_KEY);
+      const raw = localStorage.getItem(this.getSessionKey(expectedIsDaily));
       if (!raw) return null;
       const parsed = this.deserializeSession(raw);
       if (!parsed) return null;
@@ -330,10 +368,15 @@ export class StorageService {
     }
   }
 
-  static clearSession(): void {
+  static clearSession(isDailyMode?: boolean): void {
     try {
       if (typeof localStorage === 'undefined') return;
-      localStorage.removeItem(this.SESSION_KEY);
+      if (typeof isDailyMode === 'boolean') {
+        localStorage.removeItem(this.getSessionKey(isDailyMode));
+      } else {
+        localStorage.removeItem(this.SESSION_KEY);
+        localStorage.removeItem(this.DAILY_SESSION_KEY);
+      }
     } catch (e) {
       console.warn('Failed to clear mid-game session', e);
     }

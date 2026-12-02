@@ -3,8 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>NOZVI-GAME-06 — Ball Sort</title>
+    <meta name="theme-color" content="#0c111d" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/assets/logo_capybara_noel.png" />
+    <title>Ball Sort — Capybara Edition</title>
     <style>
+      :root {
+        --sat: env(safe-area-inset-top, 0px);
+        --sab: env(safe-area-inset-bottom, 0px);
+        --sal: env(safe-area-inset-left, 0px);
+        --sar: env(safe-area-inset-right, 0px);
+      }
       * {
         box-sizing: border-box;
         margin: 0;
@@ -17,7 +26,7 @@
         width: 100vw;
         height: 100vh;
         height: 100dvh;
-        background-color: #171c26;
+        background-color: #0c111d;
         overflow: hidden;
         display: flex;
         align-items: center;
@@ -37,10 +46,86 @@
         max-height: 100%;
         box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
       }
+      #splash-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: radial-gradient(circle at 50% 38%, #162238 0%, #0c111d 72%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        transition: opacity 0.35s ease, visibility 0.35s ease;
+      }
+      #splash-screen.hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      .splash-logo {
+        width: 148px;
+        height: 148px;
+        border-radius: 32px;
+        box-shadow: 0 16px 40px rgba(0, 229, 190, 0.22), 0 0 0 3px rgba(62, 242, 220, 0.35);
+        animation: splashFloat 2s ease-in-out infinite;
+      }
+      @keyframes splashFloat {
+        0%, 100% { transform: translateY(0px) scale(1); }
+        50% { transform: translateY(-6px) scale(1.02); }
+      }
+      .splash-title {
+        font-size: 32px;
+        font-weight: 800;
+        letter-spacing: 2px;
+        color: #3ef2dc;
+      }
+      .splash-bar-wrap {
+        width: 220px;
+        height: 10px;
+        border-radius: 999px;
+        background: #161f30;
+        border: 1px solid #283652;
+        overflow: hidden;
+      }
+      .splash-bar-fill {
+        width: 8%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #00b894, #3ef2dc);
+        transition: width 0.14s ease-out;
+      }
+      .splash-pct {
+        font-size: 13px;
+        font-weight: 700;
+        color: #94a3b8;
+        letter-spacing: 0.5px;
+      }
     </style>
   </head>
   <body>
+    <div id="splash-screen">
+      <img class="splash-logo" src="/assets/logo_capybara_noel.png" alt="Ball Sort Logo" />
+      <div class="splash-title">BALL SORT</div>
+      <div class="splash-bar-wrap">
+        <div id="splash-bar-fill" class="splash-bar-fill"></div>
+      </div>
+      <div id="splash-pct" class="splash-pct">Loading...</div>
+    </div>
     <div id="game-container"></div>
+    <script>
+      window.__setLoadProgress = function (pct) {
+        var clamped = Math.max(8, Math.min(100, Math.round(pct * 100)));
+        var fill = document.getElementById('splash-bar-fill');
+        var txt = document.getElementById('splash-pct');
+        if (fill) fill.style.width = clamped + '%';
+        if (txt) txt.textContent = clamped >= 100 ? 'Ready!' : 'Loading ' + clamped + '%';
+      };
+      window.__hideSplash = function () {
+        var el = document.getElementById('splash-screen');
+        if (el) el.classList.add('hidden');
+      };
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

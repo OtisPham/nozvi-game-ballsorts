@@ -2,6 +2,8 @@
 Updated: 2026-11-23
 
 ## 1. Document index
+The [campaign level table](LEVEL_CHECKS.md) records verified winning move counts by level and tier.
+
 Only files listed here exist. Status: Draft / Approved / Deprecated.
 | ID | File | Owns (source of truth for) | Status |
 |---|---|---|---|

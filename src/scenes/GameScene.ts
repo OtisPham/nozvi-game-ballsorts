@@ -13,8 +13,15 @@ import { CORE_UI_COLORS } from '../config/ui_colors';
 import { EnergyState, MAX_LIVES, REGEN_MINUTES } from '../core/energy';
 import { DailyQuestState } from '../core/quests';
 import { AnalyticsService } from '../core/analytics';
+import { MoveTraceLogger, downloadTextFile } from '../core/research';
+import { checkBoard, describeCheck } from '../core/level_case';
+import { isDebugEnabled, isDebugUrl, setDebugEnabled } from '../core/debug';
+import { openGlobalDebugModal, refreshGlobalDebugFab } from '../core/debug_hub';
 import { drawTubeSkinByStyle } from './tube_skins';
 import { CapybaraMascot } from '../rigby/capybara_mascot';
+import { getScreenLayout } from './layout';
+import { CampfireFlame } from '../ui/campfire_flame';
+import { getStreakFlameTier, didLevelUpStreakFlame, getStreakRescueCost } from '../core/streak';
 
 const SYMBOLS = ['●', '◆', '▲', '★', '■', '⬢', '✚', '☾', '♥'];
 const DRAG_THRESHOLD_PX = 18;
@@ -75,9 +82,20 @@ export class GameScene extends Phaser.Scene {
   private extraTubeBtnText!: Phaser.GameObjects.Text;
   private shuffleBtnText!: Phaser.GameObjects.Text;
   private extraTubeBtn!: Phaser.GameObjects.Container;
-  private pendingBooster: 'hint' | 'tube' | 'shuffle' | null = null;
+  private pendingBooster: 'hint' | 'tube' | 'shuffle' | 'retry' | null = null;
   private pendingBoosterTimer?: Phaser.Time.TimerEvent;
   private boosterToast?: Phaser.GameObjects.Container;
+  private hintVisual?: Phaser.GameObjects.Container;
+  private hintVisualTimer?: Phaser.Time.TimerEvent;
+  private fpsOverlayEnabled: boolean = false;
+  private fpsOverlayContainer?: Phaser.GameObjects.Container;
+  private fpsOverlayText?: Phaser.GameObjects.Text;
+  private fpsSamples: number[] = [];
+  private deltaSamples: number[] = [];
+  private fpsLastUpdateAt: number = 0;
+  private debugHudBtn?: Phaser.GameObjects.Container;
+  private debugTapCount: number = 0;
+  private debugTapResetAt: number = 0;
   private autoFinishBtn?: Phaser.GameObjects.Container;
   private autoFinishQueue: MoveStep[] = [];
   private isAutoFinishing: boolean = false;
@@ -95,7 +113,10 @@ export class GameScene extends Phaser.Scene {
     super('GameScene');
   }
 
-  create(launchData?: { level?: number; dailyDate?: string }) {
+  create(launchData?: { level?: number; dailyDate?: string; openDebug?: boolean }) {
+    if (isDebugUrl()) {
+      setDebugEnabled(true);
+    }
     const data = StorageService.load();
     this.progression = data.progression;
     this.meta = data.meta;
@@ -104,7 +125,10 @@ export class GameScene extends Phaser.Scene {
     this.quests = data.quests;
     this.soundMgr = new SoundManager(this.settings.soundEnabled, this.settings.musicEnabled !== false);
     this.soundMgr.startBGM();
-    this.events.once('shutdown', () => this.soundMgr.stopBGM());
+    this.events.once('shutdown', () => {
+      this.soundMgr.stopBGM();
+      this.destroyFpsOverlay();
+    });
 
     this.updateBackground();
     this.buildHUD();
@@ -113,6 +137,9 @@ export class GameScene extends Phaser.Scene {
     const startLv = launchData?.level ?? this.progression.current_level;
     const dailyDate = launchData?.dailyDate ?? '';
     this.startLevel(startLv, dailyDate, true);
+    if (launchData?.openDebug && isDebugEnabled()) {
+      this.showDebugModal('level');
+    }
   }
 
   private setupDragListeners() {
@@ -281,8 +308,11 @@ export class GameScene extends Phaser.Scene {
     const dst = this.findTubeAt(px, py);
     this.hoveredDstCol = -1;
     if (dst >= 0 && dst !== src) {
+      const legalBefore = this.session.legalMoves().length;
+      const moveCount = Math.max(1, this.session.state.cols[src].length - j);
       const res = this.session.tryMove(src, j, dst);
       if (res.ok) {
+        MoveTraceLogger.recordMove(src, dst, moveCount, legalBefore);
         this.selectedSrc = -1;
         this.selectedJ = -1;
         this.liftedSprites = [];
@@ -349,10 +379,10 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(hex);
     if (this.hudBarBg) {
       this.hudBarBg.clear();
-      this.hudBarBg.fillStyle(theme.hudBg, 0.96);
-      this.hudBarBg.fillRoundedRect(14, 14, 692, 92, 20);
-      this.hudBarBg.lineStyle(2.5, theme.accent, 0.72);
-      this.hudBarBg.strokeRoundedRect(14, 14, 692, 92, 20);
+      this.hudBarBg.fillStyle(theme.hudBg, 0.74);
+      this.hudBarBg.fillRoundedRect(14, 14, 692, 70, 18);
+      this.hudBarBg.lineStyle(1.5, theme.accent, 0.28);
+      this.hudBarBg.strokeRoundedRect(14, 14, 692, 70, 18);
     }
     this.updateSeasonalDecor(theme.id);
   }
@@ -633,6 +663,7 @@ export class GameScene extends Phaser.Scene {
 
   private startLevel(levelNum: number, dailyDate: string = '', allowRestore: boolean = false) {
     this.closeModal();
+    this.clearHintVisual();
     this.selectedSrc = -1;
     this.selectedJ = -1;
     this.liftedSprites = [];
@@ -640,6 +671,7 @@ export class GameScene extends Phaser.Scene {
     this.isDragging = false;
     this.clearDragGhosts();
     this.isAnimating = false;
+    this.clearHintVisual();
     this.autoFinishQueue = [];
     this.isAutoFinishing = false;
     this.hideAutoFinishButton();
@@ -655,7 +687,7 @@ export class GameScene extends Phaser.Scene {
       this.session = restored.session;
       this.levelStartTime = Date.now() - restored.elapsedMs;
     } else {
-      StorageService.clearSession();
+      StorageService.clearSession(this.isDailyMode);
       if (this.isDailyMode) {
         let hash = 0;
         for (let i = 0; i < dailyDate.length; i++) {
@@ -668,7 +700,7 @@ export class GameScene extends Phaser.Scene {
 
       const params = this.isDailyMode
         ? Generator.paramsForLevel(15, this.rng, 2, 'NORMAL')
-        : Generator.paramsForLevel(levelNum, this.rng, this.progression.tier, this.progression.getBadge());
+        : Generator.paramsForLevel(levelNum, this.rng, this.progression.tier, this.progression.getBadge(levelNum));
       let gen = Generator.generate(params, this.rng, 100);
       if (!gen) {
         params.locks = 0;
@@ -688,6 +720,7 @@ export class GameScene extends Phaser.Scene {
 
       this.session = new GameSession(level);
       this.levelStartTime = Date.now();
+      MoveTraceLogger.startLevel(levelNum, this.progression.tier, this.levelStartTime);
       AnalyticsService.log('level_start', { level: levelNum, isDaily: this.isDailyMode });
     }
 
@@ -736,8 +769,9 @@ export class GameScene extends Phaser.Scene {
     const row2Cols = isTwoRows ? numCols - row1Cols : 0;
 
     const W = 720;
-    const boardTop = 212;
-    const boardBottom = 1130 + Math.max(0, this.scale.height - 1280);
+    const layout = getScreenLayout(this);
+    const boardTop = 212 + layout.safeTop;
+    const boardBottom = 1130 + Math.max(0, this.scale.height - 1280) - layout.safeBottom;
     const availH = boardBottom - boardTop;
 
     const tubeW = Math.min(100, Math.floor((W - 80) / Math.max(row1Cols, row2Cols)));
@@ -1072,6 +1106,8 @@ export class GameScene extends Phaser.Scene {
   private attemptMoveTo(dst: number) {
     const src = this.selectedSrc;
     const j = this.selectedJ;
+    const legalBefore = this.session.legalMoves().length;
+    const moveCount = Math.max(1, (this.session.state.cols[src]?.length ?? 0) - j);
     const res = this.session.tryMove(src, j, dst);
     if (!res.ok) {
       this.shakeTube(dst);
@@ -1079,6 +1115,7 @@ export class GameScene extends Phaser.Scene {
       this.deselectSegment();
       return;
     }
+    MoveTraceLogger.recordMove(src, dst, moveCount, legalBefore);
     this.animateMove(src, j, dst, res.events);
   }
 
@@ -1218,19 +1255,21 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.isAnimating = false;
+    this.clearHintVisual();
 
     if (this.session.isWon()) {
       const wasAutoFinishing = this.isAutoFinishing;
       this.autoFinishQueue = [];
       this.isAutoFinishing = false;
       this.hideAutoFinishButton();
-      StorageService.clearSession();
+      StorageService.clearSession(this.isDailyMode);
       this.soundMgr.playWin();
-      this.launchVictoryFireworks();
+      this.launchVictoryFireworks(wasAutoFinishing);
       if (wasAutoFinishing) {
         this.isAnimating = true;
-        this.time.delayedCall(550, () => {
+        this.time.delayedCall(2500, () => {
           this.isAnimating = false;
+          this.clearHintVisual();
           this.showWinModal();
         });
       } else {
@@ -1259,7 +1298,8 @@ export class GameScene extends Phaser.Scene {
     this.updateAutoFinishButton();
 
     const dead = this.session.deadReason();
-    if (dead !== '') {
+    if (dead === 'no_moves') {
+      this.clearHintVisual();
       this.soundMgr.playDeadlock();
       this.showDeadlockModal(dead);
     }
@@ -1321,13 +1361,22 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private launchVictoryFireworks() {
+  private launchVictoryFireworks(extended: boolean = false) {
     const palette = [0xffd166, 0x00f5d4, 0xff4757, 0xa78bfa, 0x4ade80];
     this.launchSideFireworks();
     const spots = [
       { x: 150, y: 360, delay: 120 },
       { x: 570, y: 360, delay: 220 }
     ];
+    if (extended) {
+      spots.push(
+        { x: 360, y: 280, delay: 700 },
+        { x: 180, y: 480, delay: 1150 },
+        { x: 540, y: 480, delay: 1550 },
+        { x: 360, y: 360, delay: 1950 }
+      );
+      this.time.delayedCall(900, () => this.launchSideFireworks());
+    }
     spots.forEach(sp => {
       this.time.delayedCall(sp.delay, () => {
         const em = this.add.particles(sp.x, sp.y, 'sparkle', {
@@ -1352,60 +1401,79 @@ export class GameScene extends Phaser.Scene {
 
   private buildHUD() {
     this.hudContainer = this.add.container(0, 0);
+    const { safeTop } = getScreenLayout(this);
 
     const theme = this.meta.getTheme();
     this.hudBarBg = this.add.graphics();
-    this.hudBarBg.fillStyle(theme.hudBg, 0.96);
-    this.hudBarBg.fillRoundedRect(14, 14, 692, 92, 20);
-    this.hudBarBg.lineStyle(2.5, theme.accent, 0.72);
-    this.hudBarBg.strokeRoundedRect(14, 14, 692, 92, 20);
+    this.hudBarBg.fillStyle(theme.hudBg, 0.74);
+    this.hudBarBg.fillRoundedRect(14, 14 + safeTop, 692, 70, 18);
+    this.hudBarBg.lineStyle(1.5, theme.accent, 0.28);
+    this.hudBarBg.strokeRoundedRect(14, 14 + safeTop, 692, 70, 18);
     this.hudContainer.add(this.hudBarBg);
 
-    this.levelText = this.add.text(32, 44, 'LEVEL 1', {
+    this.levelText = this.add.text(32, 35 + safeTop, 'LEVEL 1', {
       fontFamily: 'sans-serif',
-      fontSize: '27px',
+      fontSize: '25px',
       fontStyle: 'bold',
       color: '#ffffff'
+    }).setInteractive({ useHandCursor: false });
+    this.levelText.on('pointerdown', () => {
+      const now = Date.now();
+      if (now > this.debugTapResetAt) {
+        this.debugTapCount = 0;
+      }
+      this.debugTapResetAt = now + 2000;
+      this.debugTapCount++;
+      if (this.debugTapCount >= 5) {
+        this.debugTapCount = 0;
+        const next = !isDebugEnabled();
+        setDebugEnabled(next);
+        refreshGlobalDebugFab();
+        if (this.debugHudBtn) {
+          this.debugHudBtn.setVisible(next);
+        }
+        this.soundMgr.playSelect();
+        if (next) {
+          openGlobalDebugModal('level');
+        } else {
+          this.destroyFpsOverlay();
+          this.fpsOverlayEnabled = false;
+        }
+      }
     });
     this.hudContainer.add(this.levelText);
 
-    // Progress counter
-    this.progressText = this.add.text(204, 45, '🎯 0/3', {
+    // Minimalist Progress counter centered
+    this.progressText = this.add.text(360, 49 + safeTop, '🎯 0/3', {
       fontFamily: 'sans-serif',
-      fontSize: '24px',
+      fontSize: '23px',
+      fontStyle: 'bold',
       color: '#00f5d4'
-    });
+    }).setOrigin(0.5);
     this.hudContainer.add(this.progressText);
 
-    // Streak & Coins
-    this.streakText = this.add.text(326, 46, '🔥0', {
-      fontFamily: 'sans-serif',
-      fontSize: '22px',
-      color: '#ffaa00'
-    });
-    this.hudContainer.add(this.streakText);
+    const dbgBtn = this.add.container(538, 49 + safeTop);
+    const dbgIc = this.add.text(0, 0, '🛠️', { fontSize: '26px' }).setOrigin(0.5);
+    dbgBtn.add(dbgIc);
+    dbgBtn.setSize(48, 56).setInteractive({ useHandCursor: true });
+    dbgBtn.on('pointerdown', () => openGlobalDebugModal('level'));
+    dbgBtn.setVisible(isDebugEnabled());
+    this.hudContainer.add(dbgBtn);
+    this.debugHudBtn = dbgBtn;
 
-    this.coinsText = this.add.text(392, 46, '💰0', {
-      fontFamily: 'sans-serif',
-      fontSize: '22px',
-      color: '#ffd166'
-    });
-    this.hudContainer.add(this.coinsText);
+    const retryHudBtn = this.add.container(598, 49 + safeTop);
+    const retryIc = this.add.text(0, 0, '↺', { fontSize: '30px', fontStyle: 'bold', color: '#e2e8f0' }).setOrigin(0.5);
+    retryHudBtn.add(retryIc);
+    retryHudBtn.setSize(48, 56).setInteractive({ useHandCursor: true });
+    retryHudBtn.on('pointerdown', () => this.handleQuickRetry());
+    this.hudContainer.add(retryHudBtn);
 
-    const hudIconBtns = [
-      { x: 492, icon: '🎨', onClick: () => this.showSkinSelectorModal() },
-      { x: 548, icon: '❓', onClick: () => this.showHowToPlayModal() },
-      { x: 604, icon: '🛠️', onClick: () => this.showDebugModal() },
-      { x: 660, icon: '⚙️', onClick: () => this.showSettingsModal() }
-    ];
-    hudIconBtns.forEach(hb => {
-      const btn = this.add.container(hb.x, 60);
-      const ic = this.add.text(0, 0, hb.icon, { fontSize: '30px' }).setOrigin(0.5);
-      btn.add(ic);
-      btn.setSize(52, 64).setInteractive({ useHandCursor: true });
-      btn.on('pointerdown', hb.onClick);
-      this.hudContainer.add(btn);
-    });
+    const settingsBtn = this.add.container(660, 49 + safeTop);
+    const settingsIc = this.add.text(0, 0, '⚙️', { fontSize: '28px' }).setOrigin(0.5);
+    settingsBtn.add(settingsIc);
+    settingsBtn.setSize(52, 60).setInteractive({ useHandCursor: true });
+    settingsBtn.on('pointerdown', () => this.showSettingsModal());
+    this.hudContainer.add(settingsBtn);
 
     this.buildBottomBar();
   }
@@ -1432,25 +1500,28 @@ export class GameScene extends Phaser.Scene {
   private updateAutoFinishButton() {
     this.hideAutoFinishButton();
     if (!this.session || this.isAnimating || this.activeModal) return;
-    const moves = this.session.getAutoFinishMoves(8, 350);
+    const moves = this.session.getAutoFinishMoves(4, 350);
     if (!moves) return;
 
-    const btn = this.add.container(360, this.scale.height - 140).setDepth(35);
+    const { safeBottom } = getScreenLayout(this);
+    const btn = this.add.container(360, this.scale.height - 154 - safeBottom).setDepth(35);
     const bg = this.add.graphics();
-    bg.fillStyle(0x00b894, 0.96);
-    bg.fillRoundedRect(-145, -26, 290, 52, 26);
-    bg.lineStyle(2, 0x55efc4, 1);
-    bg.strokeRoundedRect(-145, -26, 290, 52, 26);
+    bg.fillStyle(0x008f73, 0.98);
+    bg.fillRoundedRect(-180, -32, 360, 72, 36);
+    bg.fillStyle(0x00b894, 1);
+    bg.fillRoundedRect(-180, -36, 360, 68, 34);
+    bg.lineStyle(2.5, 0x55efc4, 1);
+    bg.strokeRoundedRect(-180, -36, 360, 68, 34);
 
-    const txt = this.add.text(0, 0, `⚡  AUTO-FINISH (${moves.length})`, {
+    const txt = this.add.text(0, -2, `⚡  AUTO-FINISH (${moves.length})`, {
       fontFamily: 'sans-serif',
-      fontSize: '16px',
+      fontSize: '21px',
       fontStyle: 'bold',
       color: '#ffffff'
     }).setOrigin(0.5);
 
     btn.add([bg, txt]);
-    btn.setSize(290, 52).setInteractive({ useHandCursor: true });
+    btn.setSize(360, 72).setInteractive({ useHandCursor: true });
     btn.on('pointerdown', () => this.triggerAutoFinish());
     this.tweens.add({
       targets: btn,
@@ -1465,7 +1536,7 @@ export class GameScene extends Phaser.Scene {
 
   private triggerAutoFinish() {
     if (this.isAnimating || this.activeModal) return;
-    const moves = this.session.getAutoFinishMoves(8, 350);
+    const moves = this.session.getAutoFinishMoves(4, 350);
     if (!moves || moves.length === 0) {
       this.hideAutoFinishButton();
       return;
@@ -1490,17 +1561,18 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildBottomBar() {
-    // Placed right below Top Header Bar (y = 156) as larger mobile-friendly icon buttons
-    const actionY = 156;
-    const btnW = 128;
-    const btnH = 72;
+    // Ultra-compact minimalist action pills right below Top HUD
+    const { safeTop } = getScreenLayout(this);
+    const actionY = 110 + safeTop;
+    const btnW = 86;
+    const btnH = 40;
     const halfW = btnW / 2;
     const halfH = btnH / 2;
 
     const createActionBtn = (
       x: number,
       icon: string,
-      label: string,
+      _label: string,
       fillColor: number,
       borderColor: number,
       borderAlpha: number,
@@ -1509,53 +1581,46 @@ export class GameScene extends Phaser.Scene {
     ): { container: Phaser.GameObjects.Container; badgeText: Phaser.GameObjects.Text } => {
       const cont = this.add.container(x, actionY).setDepth(20);
       const bg = this.add.graphics();
-      bg.fillStyle(fillColor, 0.94);
-      bg.fillRoundedRect(-halfW, -halfH, btnW, btnH, 18);
-      bg.lineStyle(2, borderColor, borderAlpha);
-      bg.strokeRoundedRect(-halfW, -halfH, btnW, btnH, 18);
+      bg.fillStyle(fillColor, 0.72);
+      bg.fillRoundedRect(-halfW, -halfH, btnW, btnH, 12);
+      bg.lineStyle(1, borderColor, borderAlpha * 0.55);
+      bg.strokeRoundedRect(-halfW, -halfH, btnW, btnH, 12);
 
-      const iconTxt = this.add.text(0, -10, icon, {
+      const iconTxt = this.add.text(-12, 0, icon, {
         fontFamily: 'sans-serif',
-        fontSize: '28px'
-      }).setOrigin(0.5);
-
-      const lblTxt = this.add.text(0, 20, label, {
-        fontFamily: 'sans-serif',
-        fontSize: '15px',
-        fontStyle: 'bold',
-        color: '#dbe4f0'
+        fontSize: '20px'
       }).setOrigin(0.5);
 
       const badgeBg = this.add.graphics();
       badgeBg.fillStyle(badgeBgColor, 1);
-      badgeBg.fillCircle(halfW - 10, -halfH + 6, 15);
-      badgeBg.lineStyle(2, 0x0f172a, 1);
-      badgeBg.strokeCircle(halfW - 10, -halfH + 6, 15);
+      badgeBg.fillCircle(18, 0, 11);
+      badgeBg.lineStyle(1, 0x0f172a, 0.9);
+      badgeBg.strokeCircle(18, 0, 11);
 
-      const badgeText = this.add.text(halfW - 10, -halfH + 6, '0', {
+      const badgeText = this.add.text(18, 0, '0', {
         fontFamily: 'sans-serif',
-        fontSize: '15px',
+        fontSize: '12px',
         fontStyle: 'bold',
         color: '#ffffff'
       }).setOrigin(0.5);
 
-      cont.add([bg, iconTxt, lblTxt, badgeBg, badgeText]);
+      cont.add([bg, iconTxt, badgeBg, badgeText]);
       cont.setSize(btnW, btnH).setInteractive({ useHandCursor: true });
       cont.on('pointerdown', onClick);
       return { container: cont, badgeText };
     };
 
-    const undoBtn = createActionBtn(126, '↩', 'Undo', CORE_UI_COLORS.btnUndoBg, 0xffffff, 0.3, 0x475569, () => this.handleUndo());
+    const undoBtn = createActionBtn(186, '↩', 'Undo', CORE_UI_COLORS.btnUndoBg, 0xffffff, 0.3, 0x475569, () => this.handleUndo());
     this.undoBtnText = undoBtn.badgeText;
 
-    const hintBtn = createActionBtn(282, '💡', 'Hint', CORE_UI_COLORS.btnHintBg, CORE_UI_COLORS.btnHintBorder, 0.85, 0x0284c7, () => this.handleHint());
+    const hintBtn = createActionBtn(302, '💡', 'Hint', CORE_UI_COLORS.btnHintBg, CORE_UI_COLORS.btnHintBorder, 0.85, 0x0284c7, () => this.handleHint());
     this.hintBtnText = hintBtn.badgeText;
 
-    const tubeBtn = createActionBtn(438, '🧪', 'Tube', CORE_UI_COLORS.btnExtraTubeBg, CORE_UI_COLORS.btnExtraTubeBorder, 0.85, 0x16a34a, () => this.handleExtraTube());
+    const tubeBtn = createActionBtn(418, '🧪', 'Tube', CORE_UI_COLORS.btnExtraTubeBg, CORE_UI_COLORS.btnExtraTubeBorder, 0.85, 0x16a34a, () => this.handleExtraTube());
     this.extraTubeBtn = tubeBtn.container;
     this.extraTubeBtnText = tubeBtn.badgeText;
 
-    const shuffleBtn = createActionBtn(594, '🔀', 'Shuffle', 0x6d28d9, 0xa78bfa, 0.85, 0x7c3aed, () => this.handleShuffle());
+    const shuffleBtn = createActionBtn(534, '🔀', 'Shuffle', 0x6d28d9, 0xa78bfa, 0.85, 0x7c3aed, () => this.handleShuffle());
     this.shuffleBtnText = shuffleBtn.badgeText;
   }
 
@@ -1570,8 +1635,11 @@ export class GameScene extends Phaser.Scene {
 
     const prog = this.session.progress();
     this.progressText.setText(`🎯 ${prog.done}/${prog.total}`);
-    this.streakText.setText(`🔥${this.meta.winStreak}`);
-    this.coinsText.setText(`💰${this.meta.coins}`);
+    if (this.streakText) {
+      const flameTier = getStreakFlameTier(this.meta.winStreak);
+      this.streakText.setText(`🔥${this.meta.winStreak}`).setColor(flameTier.colorHex);
+    }
+    if (this.coinsText) this.coinsText.setText(`💰${this.meta.coins}`);
 
     const remainingUndo = Math.max(0, 3 - this.session.undos_used);
     this.undoBtnText.setText(`${remainingUndo}`);
@@ -1584,6 +1652,18 @@ export class GameScene extends Phaser.Scene {
     if (this.shuffleBtnText) {
       this.shuffleBtnText.setText(this.meta.shuffles > 0 ? `${this.meta.shuffles}` : '+');
     }
+  }
+
+  private handleQuickRetry() {
+    if (this.isAnimating || this.activeModal) return;
+    if (this.pendingBooster !== 'retry') {
+      this.soundMgr.playSelect();
+      this.showBoosterConfirmToast('retry');
+      return;
+    }
+    this.clearBoosterConfirm();
+    this.soundMgr.playSelect();
+    this.startLevel(this.progression.current_level, this.dailyDateStr);
   }
 
   private handleUndo() {
@@ -1611,11 +1691,11 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private showBoosterConfirmToast(kind: 'hint' | 'tube' | 'shuffle') {
+  private showBoosterConfirmToast(kind: 'hint' | 'tube' | 'shuffle' | 'retry') {
     this.clearBoosterConfirm();
     this.pendingBooster = kind;
 
-    const toast = this.add.container(360, 1138).setDepth(120);
+    const toast = this.add.container(360, 158).setDepth(120);
     const tBg = this.add.graphics();
     tBg.fillStyle(0x161f30, 0.96);
     tBg.fillRoundedRect(-215, -22, 430, 44, 14);
@@ -1626,7 +1706,9 @@ export class GameScene extends Phaser.Scene {
         ? '💡 Tap Hint again to confirm'
         : kind === 'tube'
           ? '🧪 Tap Tube again to confirm'
-          : '🔀 Tap Shuffle again to confirm';
+          : kind === 'shuffle'
+            ? '🔀 Tap Shuffle again to confirm'
+            : '↺ Tap Retry again to restart level';
     const tTxt = this.add.text(0, 0, label, {
       fontFamily: 'sans-serif',
       fontSize: '15px',
@@ -1760,29 +1842,118 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     this.clearBoosterConfirm();
-    const hintMove = this.session.hint();
-    if (!hintMove) {
+    const hintRes = this.session.hintDetailed(180);
+    if (!hintRes) {
       this.soundMgr.playInvalid();
       return;
     }
+    const hintMove = hintRes.move;
     this.meta.hints -= 1;
     AnalyticsService.log('booster_used', { booster: 'hint', level: this.progression.current_level });
     StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
     this.updateHUD();
     this.soundMgr.playSelect();
     this.deselectSegment();
+    this.selectSegment(hintMove.src, hintMove.j);
+    this.showHintVisual(hintMove, hintRes.stepsToWin);
+  }
 
-    const srcT = this.tubes[hintMove.src];
-    const dstT = this.tubes[hintMove.dst];
-    if (srcT && dstT) {
-      this.tweens.add({
-        targets: [srcT.container, dstT.container],
-        scale: 1.1,
-        duration: 180,
-        yoyo: true,
-        repeat: 2
-      });
+  private clearHintVisual() {
+    if (this.hintVisualTimer) {
+      this.hintVisualTimer.destroy();
+      this.hintVisualTimer = undefined;
     }
+    if (this.hintVisual) {
+      this.hintVisual.destroy();
+      this.hintVisual = undefined;
+    }
+  }
+
+  private showHintVisual(mv: MoveStep, stepsToWin: number | null) {
+    this.clearHintVisual();
+    const srcT = this.tubes[mv.src];
+    const dstT = this.tubes[mv.dst];
+    if (!srcT || !dstT) return;
+
+    const c = this.add.container(0, 0).setDepth(85);
+    const g = this.add.graphics();
+
+    // Highlight source & destination tubes
+    g.lineStyle(3.5, 0xfacc15, 0.95);
+    g.strokeRoundedRect(
+      srcT.x - srcT.width / 2 - 6,
+      srcT.y - srcT.height / 2 - 6,
+      srcT.width + 12,
+      srcT.height + 12,
+      16
+    );
+    g.lineStyle(4, 0x34d399, 0.98);
+    g.strokeRoundedRect(
+      dstT.x - dstT.width / 2 - 6,
+      dstT.y - dstT.height / 2 - 6,
+      dstT.width + 12,
+      dstT.height + 12,
+      16
+    );
+
+    // Draw directional arc arrow from source top to destination top
+    const sx = srcT.x;
+    const sy = srcT.y - srcT.height / 2 - 22;
+    const dx = dstT.x;
+    const dy = dstT.y - dstT.height / 2 - 22;
+    const midX = (sx + dx) / 2;
+    const arcY = Math.min(sy, dy) - 46;
+
+    const curve = new Phaser.Curves.QuadraticBezier(
+      new Phaser.Math.Vector2(sx, sy),
+      new Phaser.Math.Vector2(midX, arcY),
+      new Phaser.Math.Vector2(dx, dy)
+    );
+    g.lineStyle(4, 0x38bdf8, 0.95);
+    curve.draw(g, 24);
+
+    // Arrowhead at destination
+    const angle = Math.atan2(dy - arcY, dx - midX);
+    const headLen = 14;
+    g.fillStyle(0x38bdf8, 1);
+    g.fillTriangle(
+      dx,
+      dy,
+      dx - headLen * Math.cos(angle - Math.PI / 6),
+      dy - headLen * Math.sin(angle - Math.PI / 6),
+      dx - headLen * Math.cos(angle + Math.PI / 6),
+      dy - headLen * Math.sin(angle + Math.PI / 6)
+    );
+
+    // Compact direction badge
+    const stepInfo = stepsToWin !== null ? ` · ${stepsToWin} steps to win` : ' · Best move (unverified)';
+    const label = `💡 Tube ${mv.src + 1} → Tube ${mv.dst + 1}${stepInfo}`;
+    const pillBg = this.add.graphics();
+    pillBg.fillStyle(0x0f172a, 0.92);
+    pillBg.fillRoundedRect(360 - 210, 174, 420, 38, 12);
+    pillBg.lineStyle(1.5, 0x38bdf8, 0.9);
+    pillBg.strokeRoundedRect(360 - 210, 174, 420, 38, 12);
+    const pillTxt = this.add.text(360, 193, label, {
+      fontFamily: 'sans-serif',
+      fontSize: '15px',
+      fontStyle: 'bold',
+      color: '#e0f2fe'
+    }).setOrigin(0.5);
+
+    c.add([g, pillBg, pillTxt]);
+    this.hintVisual = c;
+
+    this.tweens.add({
+      targets: dstT.container,
+      scale: 1.07,
+      duration: 240,
+      yoyo: true,
+      repeat: 2
+    });
+
+    this.hintVisualTimer = this.time.delayedCall(3800, () => {
+      this.clearHintVisual();
+    });
   }
 
   private handleExtraTube() {
@@ -1991,7 +2162,10 @@ export class GameScene extends Phaser.Scene {
     const clearedLevel = this.progression.current_level;
     const elapsedSec = Math.max(1, Math.floor((Date.now() - this.levelStartTime) / 1000));
     const isPerfect = this.session.undos_used === 0 && !this.session.state.extra_used;
+    const prevStreak = this.meta.winStreak;
     const reward = this.meta.rewardWin(isPerfect);
+    const flameTier = getStreakFlameTier(this.meta.winStreak);
+    const flameLeveledUp = didLevelUpStreakFlame(prevStreak, this.meta.winStreak);
     const earnedCoins = reward.coins * 5; // richer Victory coin reward
     this.meta.coins += earnedCoins - reward.coins;
 
@@ -2106,13 +2280,34 @@ export class GameScene extends Phaser.Scene {
       m.add(sCard);
     });
 
-    // 4. Capybara Mascot (Happy / Cheering)
+    // 4. Capybara Mascot (Happy / Cheering) + Campfire Streak
     const capyGlow = this.add.graphics();
-    capyGlow.fillStyle(0xf6d365, 0.12);
-    capyGlow.fillCircle(0, -35, 92);
+    capyGlow.fillStyle(flameTier.tier > 0 ? flameTier.glowInt : 0xf6d365, 0.14);
+    capyGlow.fillCircle(32, -35, 90);
     m.add(capyGlow);
+    const victoryFire = new CampfireFlame(this, -118, -8, this.meta.winStreak, {
+      scale: 0.78,
+      depth: 1006,
+      showBadge: true
+    });
+    m.add(victoryFire.container);
+    if (flameLeveledUp) {
+      this.time.delayedCall(260, () => {
+        this.soundMgr.playFlameLevelUp();
+      });
+      m.add(
+        this.add.text(-118, -78, `⬆ ${flameTier.shortLabel.toUpperCase()}`, {
+          fontFamily: 'sans-serif',
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color: flameTier.colorHex,
+          backgroundColor: '#0f172a',
+          padding: { x: 8, y: 4 }
+        }).setOrigin(0.5)
+      );
+    }
     const outfit = this.meta.getTheme().id === 'christmas' ? 'winter' : 'default';
-    this.modalMascot = new CapybaraMascot(this, 360, 692, 172, 1005, outfit);
+    this.modalMascot = new CapybaraMascot(this, 392, this.scale.height / 2 + 54, 168, 1005, outfit, false);
     this.modalMascot.react('cheer', true);
 
     // 5. Compact 2-Pill Reward Summary (Total + Gained)
@@ -2202,6 +2397,7 @@ export class GameScene extends Phaser.Scene {
     const pct = prog.total > 0 ? Math.min(99, Math.round((prog.done / prog.total) * 100)) : 0;
     const parMoves = Math.max(5, this.session.level.total_targets * 3);
 
+    const lostStreak = this.meta.winStreak;
     this.progression.onFail();
     this.meta.winStreak = 0;
     const lostLife = this.energy.recordDeadlock();
@@ -2241,7 +2437,7 @@ export class GameScene extends Phaser.Scene {
     bGraphics.strokeRoundedRect(-200, -38, 400, 68, 34);
     const bannerText = lostLife
       ? '💔  LEVEL FAILED! (-1 ⚡)'
-      : `⚠️  DEADLOCK (${this.energy.deadlockStrikes}/3)  ⚠️`;
+      : `💔  LEVEL FAILED (${this.energy.deadlockStrikes}/3)`;
     const bTxt = this.add.text(0, -4, bannerText, {
       fontFamily: 'sans-serif',
       fontSize: '26px',
@@ -2273,11 +2469,11 @@ export class GameScene extends Phaser.Scene {
     const subBg = this.add.graphics();
     subBg.fillStyle(0x111722, 0.95);
     subBg.fillRoundedRect(-155, -295, 310, 30, 15);
-    const subTxt = this.add.text(0, -280, `● LEVEL ${failedLevel} · ${reasonLabel}`, {
+    const subTxt = this.add.text(0, -280, lostStreak > 0 ? `● LEVEL ${failedLevel} · ${reasonLabel} · 💨 MẤT 🔥${lostStreak}` : `● LEVEL ${failedLevel} · ${reasonLabel}`, {
       fontFamily: 'sans-serif',
       fontSize: '13px',
       fontStyle: 'bold',
-      color: '#ffd166'
+      color: lostStreak > 0 ? '#fca5a5' : '#ffd166'
     }).setOrigin(0.5);
     m.add([subBg, subTxt]);
 
@@ -2287,7 +2483,7 @@ export class GameScene extends Phaser.Scene {
     sadGlow.fillCircle(0, -162, 86);
     m.add(sadGlow);
     const outfit = this.meta.getTheme().id === 'christmas' ? 'winter' : 'default';
-    this.modalMascot = new CapybaraMascot(this, 360, 565, 165, 1005, outfit);
+    this.modalMascot = new CapybaraMascot(this, 360, this.scale.height / 2 - 75, 165, 1005, outfit, false);
     this.modalMascot.react('sad', true);
 
     // 4. Compact Progress Panel
@@ -2379,19 +2575,24 @@ export class GameScene extends Phaser.Scene {
     });
     m.add(shuffleRescueBtn);
 
-    // 6. Primary Red Button: TRY AGAIN
-    const retryBtn = this.add.container(0, 174);
+    // 6. Primary Red Button: TRY AGAIN (+ Streak Rescue button when lostStreak > 0)
+    const rescueCost = getStreakRescueCost(lostStreak);
+    const hasStreakToRescue = lostStreak > 0 && rescueCost > 0;
+    const retryX = hasStreakToRescue ? -115 : 0;
+    const retryW = hasStreakToRescue ? 222 : 460;
+
+    const retryBtn = this.add.container(retryX, 174);
     const rBg = this.add.graphics();
     rBg.fillStyle(0xe63946, 1);
-    rBg.fillRoundedRect(-230, -32, 460, 64, 16);
+    rBg.fillRoundedRect(-retryW / 2, -32, retryW, 64, 16);
     const rTxt = this.add.text(0, 0, '↺  TRY AGAIN', {
       fontFamily: 'sans-serif',
-      fontSize: '20px',
+      fontSize: hasStreakToRescue ? '18px' : '20px',
       fontStyle: 'bold',
       color: '#ffffff'
     }).setOrigin(0.5);
     retryBtn.add([rBg, rTxt]);
-    retryBtn.setSize(460, 64).setInteractive({ useHandCursor: true });
+    retryBtn.setSize(retryW, 64).setInteractive({ useHandCursor: true });
     retryBtn.on('pointerdown', () => {
       if (!this.energy.hasLife()) {
         this.showOutOfLivesModal();
@@ -2400,6 +2601,65 @@ export class GameScene extends Phaser.Scene {
       }
     });
     m.add(retryBtn);
+
+    if (hasStreakToRescue) {
+      let rescued = false;
+      const canAfford = this.meta.coins >= rescueCost;
+      const rescueBtn = this.add.container(115, 174);
+      const rsBg = this.add.graphics();
+      const drawRescueBg = (fill: number, stroke: number) => {
+        rsBg.clear();
+        rsBg.fillStyle(fill, 1);
+        rsBg.fillRoundedRect(-111, -32, 222, 64, 16);
+        rsBg.lineStyle(1.5, stroke, 0.85);
+        rsBg.strokeRoundedRect(-111, -32, 222, 64, 16);
+      };
+      drawRescueBg(canAfford ? 0xf59e0b : 0x334155, canAfford ? 0xfde68a : 0x475569);
+      const rsTxt = this.add.text(0, 0, `🔥 CỨU LỬA\n-${rescueCost} 🪙`, {
+        fontFamily: 'sans-serif',
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: canAfford ? '#2b1900' : '#94a3b8',
+        align: 'center'
+      }).setOrigin(0.5);
+      rescueBtn.add([rsBg, rsTxt]);
+      rescueBtn.setSize(222, 64).setInteractive({ useHandCursor: true });
+      rescueBtn.on('pointerdown', () => {
+        if (rescued) return;
+        if (this.meta.coins < rescueCost) {
+          this.soundMgr.playDeadlock();
+          const warn = this.add.text(115, 128, `Thiếu ${rescueCost - this.meta.coins} 🪙!`, {
+            fontFamily: 'sans-serif',
+            fontSize: '13px',
+            fontStyle: 'bold',
+            color: '#fca5a5',
+            backgroundColor: '#0f172a',
+            padding: { x: 8, y: 4 }
+          }).setOrigin(0.5);
+          m.add(warn);
+          this.tweens.add({
+            targets: warn,
+            y: 112,
+            alpha: 0,
+            duration: 900,
+            onComplete: () => warn.destroy()
+          });
+          return;
+        }
+        rescued = true;
+        this.meta.coins -= rescueCost;
+        this.meta.winStreak = lostStreak;
+        StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+        this.updateHUD();
+        this.soundMgr.playFlameIgnite();
+        this.modalMascot?.react('cheer', false);
+        subTxt.setText(`● LEVEL ${failedLevel} · ${reasonLabel} · 🔥 ĐÃ CỨU 🔥${lostStreak}`).setColor('#00f5d4');
+        drawRescueBg(0x1f6f50, 0x34d399);
+        rsTxt.setText(`✓ ĐÃ CỨU 🔥${lostStreak}`).setColor('#ffffff');
+        rescueBtn.disableInteractive();
+      });
+      m.add(rescueBtn);
+    }
 
     // 7. Bottom 2 Utility Buttons (Home & Settings)
     const botBtns = [
@@ -2723,26 +2983,27 @@ export class GameScene extends Phaser.Scene {
     styleRow.add([classicPill, eventPill]);
     m.add(styleRow);
 
-    // 4. Two Clean Navigation Buttons (Home & Level Map)
+    // 4. Three Clean Navigation Buttons (Home, Retry & Level Map)
     const navBtns = [
-      { x: -112, icon: '🏠  Home', color: 0x0077b6, action: () => this.scene.start('HomeScene') },
-      { x: 112, icon: '🗺️  Level Map', color: 0x264653, action: () => this.scene.start('MapScene') }
+      { x: -152, icon: '🏠 Home', color: 0x0077b6, action: () => this.scene.start('HomeScene') },
+      { x: 0, icon: '↺ Retry', color: 0xb45309, action: () => this.startLevel(this.progression.current_level, this.dailyDateStr) },
+      { x: 152, icon: '🗺️ Map', color: 0x264653, action: () => this.scene.start('MapScene') }
     ];
     navBtns.forEach(nb => {
       const nCont = this.add.container(nb.x, 120);
       const nBg = this.add.graphics();
       nBg.fillStyle(nb.color, 1);
-      nBg.fillRoundedRect(-104, -28, 208, 56, 14);
+      nBg.fillRoundedRect(-68, -28, 136, 56, 14);
       nBg.lineStyle(1.5, 0x3b4d6e, 1);
-      nBg.strokeRoundedRect(-104, -28, 208, 56, 14);
+      nBg.strokeRoundedRect(-68, -28, 136, 56, 14);
       const nTxt = this.add.text(0, 0, nb.icon, {
         fontFamily: 'sans-serif',
-        fontSize: '17px',
+        fontSize: '16px',
         fontStyle: 'bold',
         color: '#ffffff'
       }).setOrigin(0.5);
       nCont.add([nBg, nTxt]);
-      nCont.setSize(208, 56).setInteractive({ useHandCursor: true });
+      nCont.setSize(136, 56).setInteractive({ useHandCursor: true });
       nCont.on('pointerdown', () => {
         this.soundMgr.playSelect();
         nb.action();
@@ -2788,165 +3049,536 @@ export class GameScene extends Phaser.Scene {
     this.activeModal = m;
   }
 
-  private showDebugModal() {
+  public runDebugCommand(cmd: string): void {
+    switch (cmd) {
+      case 'level_checker':
+        this.showAdminLevelCheckerModal(undefined, true);
+        break;
+      case 'win_now':
+        this.closeModal();
+        this.showWinModal();
+        break;
+      case 'fail_now':
+        this.closeModal();
+        this.showDeadlockModal('no_moves');
+        break;
+      case 'zero_lives':
+        this.energy.lives = 0;
+        this.energy.lastRegenAt = Date.now();
+        StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+        this.closeModal();
+        this.showOutOfLivesModal();
+        break;
+      case 'test_hint': {
+        const hintRes = this.session.hintDetailed(180);
+        if (hintRes) {
+          this.deselectSegment();
+          this.selectSegment(hintRes.move.src, hintRes.move.j);
+          this.showHintVisual(hintRes.move, hintRes.stepsToWin);
+        }
+        break;
+      }
+      case 'auto_solve': {
+        const sol = Solver.solveState(this.session.state, this.session.level, 12000);
+        if (sol.solved && sol.moves.length > 0) {
+          this.closeModal();
+          this.deselectSegment();
+          this.autoFinishQueue = [...sol.moves];
+          this.isAutoFinishing = true;
+          const first = this.autoFinishQueue.shift()!;
+          const res = this.session.tryMove(first.src, first.j, first.dst);
+          if (res.ok) {
+            this.updateHUD();
+            this.animateMove(first.src, first.j, first.dst, res.events);
+          } else {
+            this.autoFinishQueue = [];
+            this.isAutoFinishing = false;
+          }
+        } else {
+          window.alert(`Không tìm thấy lời giải tự động (${sol.nodes} nodes).`);
+        }
+        break;
+      }
+      case 'reveal_hidden':
+        for (const col of this.session.state.cols) {
+          for (let i = 0; i < col.length; i++) {
+            if (isHidden(col[i])) col[i] = trueColor(col[i]);
+          }
+        }
+        this.renderBoard();
+        this.persistMidGameSession();
+        break;
+      case 'unlock_all':
+        this.session.state.locks = this.session.state.locks.map(() => null);
+        this.renderBoard();
+        this.persistMidGameSession();
+        break;
+      case 'capy_cheer':
+        this.modalMascot?.react('cheer', false);
+        break;
+      default:
+        break;
+    }
+  }
+
+  private showDebugModal(tab: 'level' | 'state' | 'meta' = 'level') {
     this.closeModal();
     const m = this.add.container(360, this.scale.height / 2).setDepth(1000);
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.85);
     bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
     bg.fillStyle(0x111620, 0.98);
-    bg.fillRoundedRect(-280, -390, 560, 780, 24);
-    bg.lineStyle(2, 0x00bbf9, 0.8);
-    bg.strokeRoundedRect(-280, -390, 560, 780, 24);
+    bg.fillRoundedRect(-295, -430, 590, 860, 24);
+    bg.lineStyle(2, 0x00bbf9, 0.85);
+    bg.strokeRoundedRect(-295, -430, 590, 860, 24);
     m.add(bg);
 
-    const title = this.add.text(0, -340, '🛠️ ADMIN & DEBUG TOOLS', {
-      fontSize: '26px',
+    m.add(this.add.text(0, -388, '🛠️ ADMIN & DEBUG HUB', {
+      fontSize: '25px',
       fontStyle: 'bold',
       color: '#00bbf9'
-    }).setOrigin(0.5);
-    m.add(title);
+    }).setOrigin(0.5));
 
-    // Prominent Admin Level Checker button
-    const adminBtn = this.add.container(0, -275);
-    const adminBg = this.add.graphics();
-    adminBg.fillStyle(0x0d9488, 1);
-    adminBg.fillRoundedRect(-230, -28, 460, 56, 14);
-    adminBg.lineStyle(2, 0x2dd4bf, 0.9);
-    adminBg.strokeRoundedRect(-230, -28, 460, 56, 14);
-    const adminTxt = this.add.text(0, 0, '🔍  ADMIN: KIỂM TRA MÀN LỖI & QUÉT LEVEL', {
-      fontSize: '18px',
-      fontStyle: 'bold',
-      color: '#ffffff'
-    }).setOrigin(0.5);
-    adminBtn.add([adminBg, adminTxt]);
-    adminBtn.setSize(460, 56).setInteractive({ useHandCursor: true });
-    adminBtn.on('pointerdown', () => this.showAdminLevelCheckerModal());
-    m.add(adminBtn);
-
-    // Quick Level Jump Bar (-10, -1, Lv X, +1, +10, Go To)
-    const curLv = this.progression.current_level;
-    const jumpLabel = this.add.text(0, -210, `⚡ Nhảy nhanh Level (Hiện tại: Lv ${curLv} · Tier ${this.progression.tier})`, {
-      fontSize: '16px',
-      fontStyle: 'bold',
-      color: '#94a3b8'
-    }).setOrigin(0.5);
-    m.add(jumpLabel);
-
-    const jumpSteps = [
-      { x: -200, label: '-10', lv: Math.max(1, curLv - 10) },
-      { x: -120, label: '-1', lv: Math.max(1, curLv - 1) },
-      { x: -40, label: '+1', lv: curLv + 1 },
-      { x: 40, label: '+10', lv: curLv + 10 }
-    ];
-    jumpSteps.forEach(js => {
-      const btn = this.add.container(js.x, -165);
+    // Helper for compact buttons inside Debug Hub
+    const makeBtn = (
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      label: string,
+      fillColor: number,
+      strokeColor: number,
+      textColor: string,
+      onClick: () => void,
+      fontSize: string = '15px'
+    ) => {
+      const btn = this.add.container(x, y);
       const bBg = this.add.graphics();
-      bBg.fillStyle(0x1e293b, 1);
-      bBg.fillRoundedRect(-32, -20, 64, 40, 10);
-      bBg.lineStyle(1.5, 0x475569, 1);
-      bBg.strokeRoundedRect(-32, -20, 64, 40, 10);
-      const bTxt = this.add.text(0, 0, js.label, {
-        fontSize: '17px',
+      bBg.fillStyle(fillColor, 1);
+      bBg.fillRoundedRect(-w / 2, -h / 2, w, h, 11);
+      bBg.lineStyle(1.5, strokeColor, 0.9);
+      bBg.strokeRoundedRect(-w / 2, -h / 2, w, h, 11);
+      const bTxt = this.add.text(0, 0, label, {
+        fontFamily: 'sans-serif',
+        fontSize,
         fontStyle: 'bold',
-        color: '#e2e8f0'
+        color: textColor
       }).setOrigin(0.5);
       btn.add([bBg, bTxt]);
-      btn.setSize(64, 40).setInteractive({ useHandCursor: true });
-      btn.on('pointerdown', () => this.startLevel(js.lv));
+      btn.setSize(w, h).setInteractive({ useHandCursor: true });
+      btn.on('pointerdown', onClick);
       m.add(btn);
+      return btn;
+    };
+
+    // Tab Switcher
+    const tabs: { id: 'level' | 'state' | 'meta'; x: number; label: string }[] = [
+      { id: 'level', x: -182, label: '🎮 LEVEL' },
+      { id: 'state', x: 0, label: '⚠️ MODALS' },
+      { id: 'meta', x: 182, label: '💰 META & DATA' }
+    ];
+    tabs.forEach(t => {
+      const active = tab === t.id;
+      makeBtn(
+        t.x,
+        -335,
+        170,
+        40,
+        t.label,
+        active ? 0x0284c7 : 0x1e293b,
+        active ? 0x38bdf8 : 0x475569,
+        active ? '#ffffff' : '#94a3b8',
+        () => this.showDebugModal(t.id),
+        '15px'
+      );
     });
 
-    const gotoBtn = this.add.container(155, -165);
-    const gotoBg = this.add.graphics();
-    gotoBg.fillStyle(0x0284c7, 1);
-    gotoBg.fillRoundedRect(-72, -20, 144, 40, 10);
-    const gotoTxt = this.add.text(0, 0, '🔢 Nhập Lv...', {
-      fontSize: '16px',
-      fontStyle: 'bold',
-      color: '#ffffff'
-    }).setOrigin(0.5);
-    gotoBtn.add([gotoBg, gotoTxt]);
-    gotoBtn.setSize(144, 40).setInteractive({ useHandCursor: true });
-    gotoBtn.on('pointerdown', () => {
-      const raw = typeof window !== 'undefined'
-        ? window.prompt('Nhập số Level muốn kiểm tra (vd: 179, 282, 476):', String(curLv))
-        : null;
-      if (!raw) return;
-      const parsed = parseInt(raw.trim(), 10);
-      if (Number.isFinite(parsed) && parsed >= 1) {
-        this.startLevel(parsed);
-      }
-    });
-    m.add(gotoBtn);
+    if (tab === 'level') {
+      makeBtn(
+        0,
+        -270,
+        520,
+        52,
+        '🔍  ADMIN: KIỂM TRA MÀN LỖI & QUÉT LEVEL',
+        0x0d9488,
+        0x2dd4bf,
+        '#ffffff',
+        () => this.showAdminLevelCheckerModal(),
+        '17px'
+      );
 
-    // Tier cycle button
-    const tierBtn = this.add.text(0, -110, `🎚️ Đổi Tier hiện tại: Tier ${this.progression.tier} (Bấm để đổi 1..5)`, {
-      fontSize: '17px',
-      color: '#38bdf8'
-    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    tierBtn.on('pointerdown', () => {
-      this.progression.tier = (this.progression.tier % 5) + 1;
-      StorageService.save(this.progression, this.meta, this.settings, this.energy);
-      this.startLevel(this.progression.current_level);
-    });
-    m.add(tierBtn);
+      const curLv = this.progression.current_level;
+      m.add(this.add.text(0, -216, `⚡ Nhảy nhanh Level (Lv ${curLv} · Tier ${this.progression.tier}${this.isDailyMode ? ' · DAILY' : ''})`, {
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: '#94a3b8'
+      }).setOrigin(0.5));
 
-    const winNowBtn = this.add.text(0, -55, '⚡ WIN NOW (PREVIEW VICTORY)', {
-      fontSize: '19px',
-      color: '#00f5d4'
-    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    winNowBtn.on('pointerdown', () => {
-      this.closeModal();
-      this.showWinModal();
-    });
+      const jumpSteps = [
+        { x: -215, label: '-10', lv: Math.max(1, curLv - 10) },
+        { x: -140, label: '-1', lv: Math.max(1, curLv - 1) },
+        { x: -65, label: '+1', lv: curLv + 1 },
+        { x: 10, label: '+10', lv: curLv + 10 }
+      ];
+      jumpSteps.forEach(js => {
+        makeBtn(js.x, -172, 66, 40, js.label, 0x1e293b, 0x475569, '#e2e8f0', () => this.startLevel(js.lv), '16px');
+      });
 
-    const failNowBtn = this.add.text(0, -10, '💔 FAIL NOW (PREVIEW LEVEL FAILED)', {
-      fontSize: '19px',
-      color: '#ff5400'
-    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    failNowBtn.on('pointerdown', () => {
-      this.closeModal();
-      this.showDeadlockModal('no_moves');
-    });
+      makeBtn(102, -172, 100, 40, '🔢 Nhập Lv', 0x0284c7, 0x38bdf8, '#ffffff', () => {
+        const raw = typeof window !== 'undefined'
+          ? window.prompt('Nhập số Level muốn kiểm tra (vd: 179, 282, 476):', String(curLv))
+          : null;
+        if (!raw) return;
+        const parsed = parseInt(raw.trim(), 10);
+        if (Number.isFinite(parsed) && parsed >= 1) {
+          this.startLevel(parsed);
+        }
+      }, '14px');
 
-    const outOfLivesBtn = this.add.text(0, 35, '⚡ TEST 0 LIVES (COUNTDOWN)', {
-      fontSize: '18px',
-      color: '#ffd166'
-    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    outOfLivesBtn.on('pointerdown', () => {
-      this.energy.lives = 0;
-      this.energy.lastRegenAt = Date.now();
-      StorageService.save(this.progression, this.meta, this.settings, this.energy);
-      this.closeModal();
-      this.showOutOfLivesModal();
-    });
+      makeBtn(212, -172, 98, 40, '📅 Daily', 0x7c3aed, 0xa78bfa, '#ffffff', () => {
+        this.startLevel(15, DailyQuestState.todayKey());
+      }, '14px');
 
-    const l1Btn = this.add.text(0, 90, 'Level 1 (Basic Tutorial)', { fontSize: '18px', color: '#ffffff' })
-      .setOrigin(0.5).setInteractive({ useHandCursor: true });
-    l1Btn.on('pointerdown', () => this.startLevel(1));
+      makeBtn(0, -116, 520, 42, `🎚️ Đổi Tier hiện tại: Tier ${this.progression.tier} (Bấm để đổi 1..5)`, 0x1e293b, 0x38bdf8, '#38bdf8', () => {
+        this.progression.tier = (this.progression.tier % 5) + 1;
+        StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+        this.showDebugModal('level');
+      }, '15px');
 
-    const l6Btn = this.add.text(0, 135, 'Level 6 (Unlock Mystery Ball ?)', { fontSize: '18px', color: '#ffea00' })
-      .setOrigin(0.5).setInteractive({ useHandCursor: true });
-    l6Btn.on('pointerdown', () => this.startLevel(6));
+      // Board manipulation tools
+      m.add(this.add.text(0, -68, '🧩 Thao tác trực tiếp trên bàn cờ hiện tại', {
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: '#cbd5e1'
+      }).setOrigin(0.5));
 
-    const l11Btn = this.add.text(0, 180, 'Level 11 (Unlock Locked Tube 🔒)', { fontSize: '18px', color: '#ff9e00' })
-      .setOrigin(0.5).setInteractive({ useHandCursor: true });
-    l11Btn.on('pointerdown', () => this.startLevel(11));
+      makeBtn(-174, -24, 164, 44, '👁️ Lật hết bi ?', 0x334155, 0x94a3b8, '#fde68a', () => {
+        for (const col of this.session.state.cols) {
+          for (let i = 0; i < col.length; i++) {
+            if (isHidden(col[i])) col[i] = trueColor(col[i]);
+          }
+        }
+        this.closeModal();
+        this.renderBoard();
+        this.persistMidGameSession();
+      }, '14px');
 
-    const l15Btn = this.add.text(0, 225, 'Level 15 (HARD Milestone)', { fontSize: '18px', color: '#ff0055' })
-      .setOrigin(0.5).setInteractive({ useHandCursor: true });
-    l15Btn.on('pointerdown', () => this.startLevel(15));
+      makeBtn(0, -24, 164, 44, '🔓 Mở hết khóa', 0x334155, 0x94a3b8, '#fdba74', () => {
+        this.session.state.locks = this.session.state.locks.map(() => null);
+        this.closeModal();
+        this.renderBoard();
+        this.persistMidGameSession();
+      }, '14px');
 
-    const closeBtn = this.add.text(0, 325, '✕ CLOSE', { fontSize: '22px', color: '#94a3b8' })
+      makeBtn(174, -24, 164, 44, '🤖 Tự giải màn', 0x059669, 0x34d399, '#ffffff', () => {
+        const sol = Solver.solveState(this.session.state, this.session.level, 12000);
+        if (sol.solved && sol.moves.length > 0) {
+          this.closeModal();
+          this.deselectSegment();
+          this.autoFinishQueue = [...sol.moves];
+          this.isAutoFinishing = true;
+          const first = this.autoFinishQueue.shift()!;
+          const res = this.session.tryMove(first.src, first.j, first.dst);
+          if (res.ok) {
+            this.updateHUD();
+            this.animateMove(first.src, first.j, first.dst, res.events);
+          } else {
+            this.autoFinishQueue = [];
+            this.isAutoFinishing = false;
+          }
+        } else {
+          window.alert(`Không tìm thấy lời giải tự động (${sol.nodes} nodes).`);
+        }
+      }, '14px');
+
+      // Milestone quick jumps
+      m.add(this.add.text(0, 32, '📌 Mốc Level cơ chế đặc biệt', {
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: '#94a3b8'
+      }).setOrigin(0.5));
+
+      makeBtn(-130, 82, 245, 44, 'Lv 1 · Tutorial', 0x1e293b, 0x64748b, '#ffffff', () => this.startLevel(1));
+      makeBtn(130, 82, 245, 44, 'Lv 6 · Mystery Ball ?', 0x1e293b, 0xfacc15, '#fef08a', () => this.startLevel(6));
+      makeBtn(-130, 140, 245, 44, 'Lv 11 · Locked Tube 🔒', 0x1e293b, 0xfb923c, '#fed7aa', () => this.startLevel(11));
+      makeBtn(130, 140, 245, 44, 'Lv 15 · HARD Milestone', 0x1e293b, 0xf43f5e, '#fecdd3', () => this.startLevel(15));
+    } else if (tab === 'state') {
+      m.add(this.add.text(0, -270, '🎭 Preview Popups & Cảnh báo', {
+        fontSize: '16px',
+        fontStyle: 'bold',
+        color: '#cbd5e1'
+      }).setOrigin(0.5));
+
+      makeBtn(0, -216, 500, 48, '🏆 WIN NOW (Preview Victory Modal)', 0x065f46, 0x34d399, '#6ee7b7', () => {
+        this.closeModal();
+        this.showWinModal();
+      });
+
+      makeBtn(0, -146, 500, 48, '💔 FAIL NOW (Preview Deadlock Modal · No Moves)', 0x7f1d1d, 0xf87171, '#fecaca', () => {
+        this.closeModal();
+        this.showDeadlockModal('no_moves');
+      });
+
+      m.add(this.add.text(0, -34, `❤️ Energy & Strikes: ${this.energy.lives}/${MAX_LIVES} Lives · ${this.energy.deadlockStrikes}/3 Strikes`, {
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: '#ffd166'
+      }).setOrigin(0.5));
+
+      makeBtn(-130, 20, 245, 48, '❤️ Full Lives (5/5)', 0x1e3a8a, 0x60a5fa, '#ffffff', () => {
+        this.energy.lives = MAX_LIVES;
+        this.energy.deadlockStrikes = 0;
+        StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+        this.updateHUD();
+        this.showDebugModal('state');
+      });
+
+      makeBtn(130, 20, 245, 48, '⚡ +1 Deadlock Strike', 0x7c2d12, 0xfb923c, '#ffffff', () => {
+        this.energy.recordDeadlock();
+        StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+        this.updateHUD();
+        this.showDebugModal('state');
+      });
+
+      makeBtn(0, 82, 500, 48, '🪫 TEST 0 LIVES (Preview Countdown Modal)', 0x4c1d95, 0xa78bfa, '#ede9fe', () => {
+        this.energy.lives = 0;
+        this.energy.lastRegenAt = Date.now();
+        StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+        this.closeModal();
+        this.showOutOfLivesModal();
+      });
+
+      m.add(this.add.text(0, 152, '🔊 Test nhanh Âm thanh (SFX)', {
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: '#94a3b8'
+      }).setOrigin(0.5));
+
+      makeBtn(-170, 200, 155, 42, 'Select', 0x1e293b, 0x475569, '#e2e8f0', () => this.soundMgr.playSelect(), '14px');
+      makeBtn(0, 200, 155, 42, 'Collect', 0x1e293b, 0x475569, '#34d399', () => this.soundMgr.playCollect(), '14px');
+      makeBtn(170, 200, 155, 42, 'Deadlock', 0x1e293b, 0x475569, '#f87171', () => this.soundMgr.playDeadlock(), '14px');
+    } else {
+      // META & DATA TAB
+      m.add(this.add.text(0, -274, `💰 Coins: ${this.meta.coins} · 💡${this.meta.hints} · 🧪${this.meta.extraTubes} · 🔀${this.meta.shuffles} · 🔥${this.meta.winStreak}`, {
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#fde68a'
+      }).setOrigin(0.5));
+
+      makeBtn(-130, -222, 245, 44, '💰 +500 Coins', 0x854d0e, 0xfacc15, '#fef08a', () => {
+        this.meta.coins += 500;
+        StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+        this.updateHUD();
+        this.showDebugModal('meta');
+      });
+
+      makeBtn(130, -222, 245, 44, '🎒 +5 All Boosters', 0x1e3a8a, 0x60a5fa, '#dbeafe', () => {
+        this.meta.hints += 5;
+        this.meta.extraTubes += 5;
+        this.meta.shuffles += 5;
+        StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+        this.updateHUD();
+        this.showDebugModal('meta');
+      });
+
+      makeBtn(-130, -166, 245, 44, '❄️ +50 Tokens (Snow/Yuzu)', 0x155e75, 0x22d3ee, '#cffafe', () => {
+        this.meta.snowflakes += 50;
+        this.meta.yuzu += 50;
+        StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+        this.showDebugModal('meta');
+      }, '14px');
+
+      makeBtn(130, -166, 245, 44, '🔥 +1 Win Streak', 0x9a3412, 0xfb923c, '#ffedd5', () => {
+        this.meta.winStreak += 1;
+        this.meta.bestStreak = Math.max(this.meta.bestStreak, this.meta.winStreak);
+        StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+        this.updateHUD();
+        this.showDebugModal('meta');
+      });
+
+      // Themes
+      const themes = getAvailableThemes();
+      makeBtn(-130, -96, 245, 44, `🎨 Đổi Theme (${this.meta.activeTheme})`, 0x312e81, 0x818cf8, '#e0e7ff', () => {
+        const idx = themes.findIndex(t => t.id === this.meta.activeTheme);
+        const next = themes[(idx + 1) % themes.length];
+        if (!this.meta.unlockedThemes.includes(next.id)) {
+          this.meta.unlockedThemes.push(next.id);
+        }
+        this.meta.activeTheme = next.id;
+        StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+        this.updateBackground();
+        this.renderBoard();
+        this.updateHUD();
+        this.showDebugModal('meta');
+      }, '13px');
+
+      makeBtn(130, -96, 245, 44, '🔓 Mở khóa hết Themes', 0x334155, 0x94a3b8, '#f8fafc', () => {
+        for (const t of themes) {
+          if (!this.meta.unlockedThemes.includes(t.id)) {
+            this.meta.unlockedThemes.push(t.id);
+          }
+        }
+        StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+        this.showDebugModal('meta');
+      }, '14px');
+
+      // Daily Quests
+      makeBtn(-130, -34, 245, 44, '✅ Hoàn thành Daily Quests', 0x065f46, 0x34d399, '#d1fae5', () => {
+        this.quests.record('win_levels', 10);
+        this.quests.record('collect_tubes', 50);
+        this.quests.record('perfect_win', 5);
+        StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+        this.showDebugModal('meta');
+      }, '14px');
+
+      makeBtn(130, -34, 245, 44, '🔄 Reset Daily Quests', 0x334155, 0x94a3b8, '#e2e8f0', () => {
+        this.quests.dateStr = '';
+        this.quests.syncDate();
+        StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+        this.showDebugModal('meta');
+      }, '14px');
+
+      // Analytics & Storage
+      const summary = AnalyticsService.summarize();
+      m.add(this.add.text(0, 36, `📊 Analytics: Starts ${summary.totalStarts} · Wins ${summary.totalWins} (${summary.winRatePct}%) · Deadlocks ${summary.totalDeadlocks}`, {
+        fontSize: '13px',
+        color: '#94a3b8',
+        wordWrap: { width: 520 },
+        align: 'center'
+      }).setOrigin(0.5));
+
+      makeBtn(-130, 92, 245, 44, '📋 Log Analytics (Console)', 0x1e293b, 0x38bdf8, '#7dd3fc', () => {
+        console.log('[Analytics Summary]', AnalyticsService.summarize());
+        console.log('[Analytics Events]', AnalyticsService.getEvents());
+      }, '14px');
+
+      makeBtn(130, 92, 245, 44, '🧹 Xóa Analytics', 0x1e293b, 0x64748b, '#cbd5e1', () => {
+        AnalyticsService.clear();
+        this.showDebugModal('meta');
+      }, '14px');
+
+      makeBtn(0, 160, 500, 48, '💥 RESET ALL SAVE DATA (Về Lv 1 như người chơi mới)', 0x7f1d1d, 0xef4444, '#fecaca', () => {
+        if (typeof window !== 'undefined' && !window.confirm('Xóa toàn bộ save data và quay về Level 1?')) {
+          return;
+        }
+        StorageService.reset();
+        const fresh = StorageService.load();
+        this.progression = fresh.progression;
+        this.meta = fresh.meta;
+        this.settings = fresh.settings;
+        this.energy = fresh.energy;
+        this.quests = fresh.quests;
+        this.updateBackground();
+        this.startLevel(1);
+      }, '15px');
+    }
+
+    makeBtn(
+      -130,
+      375,
+      245,
+      44,
+      this.fpsOverlayEnabled ? '📈 FPS Overlay: ON' : '📈 FPS Overlay: OFF',
+      this.fpsOverlayEnabled ? 0x065f46 : 0x1e293b,
+      this.fpsOverlayEnabled ? 0x34d399 : 0x475569,
+      this.fpsOverlayEnabled ? '#6ee7b7' : '#cbd5e1',
+      () => {
+        this.toggleFpsOverlay();
+        this.showDebugModal(tab);
+      },
+      '14px'
+    );
+
+    const closeBtn = this.add.text(130, 375, '✕ CLOSE', { fontSize: '21px', fontStyle: 'bold', color: '#94a3b8' })
       .setOrigin(0.5).setInteractive({ useHandCursor: true });
     closeBtn.on('pointerdown', () => this.closeModal());
-
-    m.add([winNowBtn, failNowBtn, outOfLivesBtn, l1Btn, l6Btn, l11Btn, l15Btn, closeBtn]);
+    m.add(closeBtn);
     this.activeModal = m;
   }
 
-  private showAdminLevelCheckerModal(scanSummary?: LevelAuditSummary) {
+  private toggleFpsOverlay() {
+    this.fpsOverlayEnabled = !this.fpsOverlayEnabled;
+    if (this.fpsOverlayEnabled) {
+      this.createFpsOverlay();
+    } else {
+      this.destroyFpsOverlay();
+    }
+  }
+
+  private createFpsOverlay() {
+    this.destroyFpsOverlay();
+    this.fpsSamples = [];
+    this.deltaSamples = [];
+    this.fpsLastUpdateAt = 0;
+
+    const c = this.add.container(14, 114).setDepth(1100);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x090d16, 0.86);
+    bg.fillRoundedRect(0, 0, 290, 68, 10);
+    bg.lineStyle(1.5, 0x38bdf8, 0.65);
+    bg.strokeRoundedRect(0, 0, 290, 68, 10);
+
+    const txt = this.add.text(10, 8, 'FPS: --\nFrame: -- ms\nObjs: --', {
+      fontFamily: 'monospace',
+      fontSize: '12px',
+      fontStyle: 'bold',
+      color: '#34d399',
+      lineSpacing: 4
+    });
+
+    c.add([bg, txt]);
+    this.fpsOverlayContainer = c;
+    this.fpsOverlayText = txt;
+  }
+
+  private destroyFpsOverlay() {
+    if (this.fpsOverlayContainer) {
+      this.fpsOverlayContainer.destroy();
+      this.fpsOverlayContainer = undefined;
+    }
+    this.fpsOverlayText = undefined;
+    this.fpsSamples = [];
+    this.deltaSamples = [];
+  }
+
+  update(time: number, delta: number) {
+    if (!this.fpsOverlayEnabled || !this.fpsOverlayText) return;
+
+    const curFps = this.game.loop.actualFps || (delta > 0 ? 1000 / delta : 0);
+    this.fpsSamples.push(curFps);
+    this.deltaSamples.push(delta);
+    if (this.fpsSamples.length > 60) this.fpsSamples.shift();
+    if (this.deltaSamples.length > 60) this.deltaSamples.shift();
+
+    if (time - this.fpsLastUpdateAt < 250) return;
+    this.fpsLastUpdateAt = time;
+
+    const fpsCount = this.fpsSamples.length || 1;
+    const avgFps = Math.round(this.fpsSamples.reduce((a, b) => a + b, 0) / fpsCount);
+    const minFps = Math.round(Math.min(...this.fpsSamples));
+    const curRounded = Math.round(curFps);
+
+    const deltaCount = this.deltaSamples.length || 1;
+    const avgDelta = (this.deltaSamples.reduce((a, b) => a + b, 0) / deltaCount).toFixed(1);
+    const maxDelta = Math.max(...this.deltaSamples).toFixed(1);
+
+    const objs = this.children.length;
+    const tweens = this.tweens.getTweens().length;
+    const perfMem = (typeof performance !== 'undefined' ? (performance as unknown as { memory?: { usedJSHeapSize?: number } }).memory : undefined);
+    const memStr = perfMem?.usedJSHeapSize
+      ? ` · ${(perfMem.usedJSHeapSize / (1024 * 1024)).toFixed(1)}MB`
+      : '';
+
+    const color = curRounded >= 50 ? '#34d399' : curRounded >= 30 ? '#fbbf24' : '#f87171';
+    this.fpsOverlayText.setColor(color);
+    this.fpsOverlayText.setText(
+      `FPS: ${curRounded} (min ${minFps} / avg ${avgFps})\n` +
+      `Frame: ${avgDelta}ms (max ${maxDelta}ms)\n` +
+      `Objs: ${objs} · Tweens: ${tweens}${memStr}`
+    );
+  }
+
+  private showAdminLevelCheckerModal(scanSummary?: LevelAuditSummary, fromGlobalHub = false) {
     this.closeModal();
     const m = this.add.container(360, this.scale.height / 2).setDepth(1000);
     const bg = this.add.graphics();
@@ -2966,12 +3598,14 @@ export class GameScene extends Phaser.Scene {
 
     // 1. Current Level Diagnostics
     const lv = this.session.level;
-    const curLvNum = this.progression.current_level;
+    const curLvNum = this.isDailyMode ? 15 : this.progression.current_level;
+    const tier = this.isDailyMode ? 2 : this.progression.tier;
     const valErrs = lv.validate();
     const invErr = lv.checkInvariant();
-    const sol = Solver.solveState(this.session.state, lv, 12000);
-    const lockCount = lv.initial_locks.filter(l => l !== null).length;
-    const mysteryCount = lv.initial_balls.reduce((acc, col) => acc + col.filter(b => isHidden(b)).length, 0);
+    const sol = checkBoard(lv, this.session.state);
+    const initialBoard = EngineCore.initialState(lv);
+    const initial = initialBoard.stateKey() === this.session.state.stateKey()
+      ? sol : checkBoard(lv, initialBoard);
 
     const diagBox = this.add.graphics();
     diagBox.fillStyle(0x1e293b, 0.95);
@@ -2980,19 +3614,12 @@ export class GameScene extends Phaser.Scene {
     diagBox.strokeRoundedRect(-275, -380, 550, 180, 16);
     m.add(diagBox);
 
-    const statusLine = valErrs.length > 0
-      ? `❌ Lỗi validate: ${valErrs.join(', ')}`
-      : invErr !== ''
-        ? `❌ Lỗi invariant: ${invErr}`
-        : sol.solved
-          ? `✅ HỢP LỆ & CÓ ĐÁP ÁN (${sol.moves.length} bước, ${sol.nodes} nodes)`
-          : `⚠️ Hợp lệ nhưng DFS chưa tìm thấy trong ${sol.nodes} nodes`;
-
     const diagText = [
-      `Màn hiện tại: Lv ${curLvNum} (${this.isDailyMode ? 'DAILY' : this.progression.getBadge()}) · Tier ${this.progression.tier}`,
-      `Ống: ${lv.board_count} | Sức chứa: ${lv.capacity} | Mục tiêu: ${lv.total_targets} | Khóa: ${lockCount} | Ẩn (?): ${mysteryCount}`,
-      statusLine
-    ].join('\n');
+      `Lv ${curLvNum} · ${this.isDailyMode ? 'Daily' : 'Campaign'} · Tier ${tier} · ${this.session.moves} moves played`,
+      'Original: ' + describeCheck(initial),
+      'Current: ' + describeCheck(sol),
+      ...valErrs, invErr
+    ].filter(Boolean).join('\n');
 
     m.add(this.add.text(-255, -365, diagText, {
       fontSize: '15px',
@@ -3006,34 +3633,34 @@ export class GameScene extends Phaser.Scene {
     const copyBg = this.add.graphics();
     copyBg.fillStyle(0x334155, 1);
     copyBg.fillRoundedRect(-115, -18, 230, 36, 10);
-    const copyTxt = this.add.text(0, 0, '📋 Copy Level Spec', {
+    const copyTxt = this.add.text(0, 0, 'Copy level code', {
       fontSize: '15px',
       fontStyle: 'bold',
       color: '#f8fafc'
     }).setOrigin(0.5);
     copyBtn.add([copyBg, copyTxt]);
     copyBtn.setSize(230, 36).setInteractive({ useHandCursor: true });
-    copyBtn.on('pointerdown', () => {
-      const specStr = lv.toStringSpec();
-      console.log(`[Admin Spec Lv ${curLvNum}]:`, specStr);
-      if (typeof navigator !== 'undefined' && navigator.clipboard) {
-        navigator.clipboard.writeText(specStr).catch(() => {});
+    copyBtn.on('pointerdown', async () => {
+      try {
+        await navigator.clipboard.writeText(lv.toStringSpec());
+        copyTxt.setText('Copied');
+      } catch {
+        window.prompt('Copy level code', lv.toStringSpec());
       }
-      copyTxt.setText('✅ Đã copy (xem Console)');
     });
     m.add(copyBtn);
 
     const autoBtn = this.add.container(135, -230);
     const autoBg = this.add.graphics();
-    autoBg.fillStyle(sol.solved && sol.moves.length > 0 ? 0x059669 : 0x475569, 1);
+    autoBg.fillStyle(sol.status === 'solved' && sol.moves.length > 0 ? 0x059669 : 0x475569, 1);
     autoBg.fillRoundedRect(-115, -18, 230, 36, 10);
-    const autoTxt = this.add.text(0, 0, sol.solved ? `🤖 Tự giải (${sol.moves.length} bước)` : '🤖 Không tự giải được', {
+    const autoTxt = this.add.text(0, 0, sol.status === 'solved' ? `🤖 Tự giải (${sol.moves.length} bước)` : '🤖 Không tự giải được', {
       fontSize: '15px',
       fontStyle: 'bold',
       color: '#ffffff'
     }).setOrigin(0.5);
     autoBtn.add([autoBg, autoTxt]);
-    if (sol.solved && sol.moves.length > 0) {
+    if (sol.status === 'solved' && sol.moves.length > 0) {
       autoBtn.setSize(230, 36).setInteractive({ useHandCursor: true });
       autoBtn.on('pointerdown', () => {
         this.closeModal();
@@ -3060,41 +3687,27 @@ export class GameScene extends Phaser.Scene {
       color: '#38bdf8'
     }).setOrigin(0.5));
 
-    const scanPresets = [
-      { x: -195, label: 'Quét 1..100', from: 1, to: 100 },
-      { x: -65, label: 'Quét 101..300', from: 101, to: 300 },
-      { x: 65, label: 'Quét 1..500', from: 1, to: 500 },
-      { x: 195, label: 'Tùy chọn...', from: 0, to: 0 }
-    ];
-    scanPresets.forEach(sp => {
-      const sBtn = this.add.container(sp.x, -120);
-      const sBg = this.add.graphics();
-      sBg.fillStyle(0x1d4ed8, 1);
-      sBg.fillRoundedRect(-60, -20, 120, 40, 10);
-      const sTxt = this.add.text(0, 0, sp.label, {
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#ffffff'
-      }).setOrigin(0.5);
-      sBtn.add([sBg, sTxt]);
-      sBtn.setSize(120, 40).setInteractive({ useHandCursor: true });
-      sBtn.on('pointerdown', () => {
-        let fromLv = sp.from;
-        let toLv = sp.to;
-        if (fromLv === 0) {
-          const raw = typeof window !== 'undefined'
-            ? window.prompt('Nhập khoảng level (vd: 1-200 hoặc 179):', '1-200')
-            : null;
-          if (!raw) return;
-          const parts = raw.split('-').map(v => parseInt(v.trim(), 10));
-          fromLv = parts[0] || 1;
-          toLv = parts[1] || fromLv;
-        }
-        const summary = auditLevelRange(fromLv, toLv, [1, 2, 3, 4, 5], 100);
-        this.showAdminLevelCheckerModal(summary);
-      });
-      m.add(sBtn);
+    const scanButton = this.add.text(0, -120, 'Scan level range…', {
+      fontSize: '17px',
+      fontStyle: 'bold',
+      backgroundColor: '#1d4ed8',
+      color: '#ffffff',
+      padding: { x: 24, y: 10 }
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    scanButton.on('pointerdown', () => {
+      const raw = window.prompt('Enter a level or range (e.g. 179 or 101-300)', '1-100');
+      if (raw === null) return;
+      const range = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(raw.trim());
+      const from = Number(range?.[1]);
+      const to = Number(range?.[2] ?? from);
+      if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 1 || to < from) {
+        window.alert('Enter a positive level or an ascending range.');
+        return;
+      }
+      const summary = auditLevelRange(from, to, [1, 2, 3, 4, 5], 100);
+      this.showAdminLevelCheckerModal(summary, fromGlobalHub);
     });
+    m.add(scanButton);
 
     // 3. Scan Results Box
     const resBox = this.add.graphics();
@@ -3133,6 +3746,21 @@ export class GameScene extends Phaser.Scene {
         }).setOrigin(0.5));
       } else {
         const shown = scanSummary.failures.slice(0, 7);
+        const exportFailures = this.add.text(0, 382, 'Export scan failures .md', {
+          fontSize: '16px', color: '#38bdf8'
+        }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+        exportFailures.on('pointerdown', () => {
+          const rows = scanSummary.failures.map(failure => [
+            `## Level ${failure.levelNum}, tier ${failure.tier}`, '',
+            `Campaign seed ${failure.levelNum * 997 + 13} · ${failure.badge} · ${failure.error}`, '',
+            failure.specText ? 'Original board: `' + failure.specText + '`' : 'Generation failed before a board was available.',
+            '', 'Parameters: `' + JSON.stringify(failure.params) + '`', ''
+          ].join('\n'));
+          const text = ['# Campaign scan failures', '', ...rows].join('\n');
+          const ok = downloadTextFile(`scan-${scanSummary.fromLevel}-${scanSummary.toLevel}.md`, text, 'text/markdown;charset=utf-8');
+          if (!ok) exportFailures.setText('Download unavailable');
+        });
+        m.add(exportFailures);
         shown.forEach((fail, idx) => {
           const yPos = 10 + idx * 46;
           m.add(this.add.text(-250, yPos, `Lv ${fail.levelNum} (T${fail.tier}): ${fail.error}`, {
@@ -3171,7 +3799,14 @@ export class GameScene extends Phaser.Scene {
       fontSize: '20px',
       color: '#38bdf8'
     }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    backBtn.on('pointerdown', () => this.showDebugModal());
+    backBtn.on('pointerdown', () => {
+      if (fromGlobalHub) {
+        this.closeModal();
+        openGlobalDebugModal('level');
+      } else {
+        this.showDebugModal();
+      }
+    });
 
     const closeBtn = this.add.text(110, 415, '✕ ĐÓNG', {
       fontSize: '20px',

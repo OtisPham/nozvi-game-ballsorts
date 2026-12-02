@@ -8,6 +8,7 @@ export class ProgressionState {
   max_unlocked_level: number = 1;
   tier: number = 2; // 1 (easiest) .. 5 (hardest)
   streak: number = 0;
+  consecutive_fails: number = 0;
   total_wins: number = 0;
   total_fails: number = 0;
 
@@ -16,10 +17,10 @@ export class ProgressionState {
     this.max_unlocked_level = Math.max(currentLevel, maxUnlocked);
   }
 
-  getBadge(): LevelDifficultyBadge {
-    if (this.current_level >= 15) {
-      if (this.current_level % 10 === 0) return 'VERY_HARD';
-      if (this.current_level % 10 === 5) return 'HARD';
+  getBadge(levelNum: number = this.current_level): LevelDifficultyBadge {
+    if (levelNum >= 15) {
+      if (levelNum % 10 === 0) return 'VERY_HARD';
+      if (levelNum % 10 === 5) return 'HARD';
     }
     return 'NORMAL';
   }
@@ -27,6 +28,7 @@ export class ProgressionState {
   onWin(): void {
     this.total_wins++;
     this.streak++;
+    this.consecutive_fails = 0;
     this.tier = Math.min(5, this.tier + 1);
     if (this.current_level >= this.max_unlocked_level) {
       this.max_unlocked_level = this.current_level + 1;
@@ -37,7 +39,12 @@ export class ProgressionState {
   onFail(): void {
     this.total_fails++;
     this.streak = 0;
-    this.tier = Math.max(1, this.tier - 2);
+    this.consecutive_fails++;
+    // Smooth difficulty drop: only step down 1 tier after 2 consecutive fails
+    if (this.consecutive_fails >= 2) {
+      this.tier = Math.max(1, this.tier - 1);
+      this.consecutive_fails = 0;
+    }
   }
 
   setLevel(levelNum: number): void {

@@ -2,7 +2,7 @@
 // Pure TypeScript — zero external dependencies.
 
 import { Level, BoardState, EngineCore, MoveStep, GameEvent, isHidden } from './engine';
-import { Solver } from './solver';
+import { Solver, HintResult } from './solver';
 import { RNG } from './rng';
 
 export interface MoveResult {
@@ -11,13 +11,18 @@ export interface MoveResult {
   events: GameEvent[];
 }
 
+interface HistoryEntry {
+  state: BoardState;
+  moves: number;
+}
+
 export class GameSession {
   level: Level;
   state: BoardState;
   undo_limit: number = 3; // -1 = unlimited
   undos_used: number = 0;
   moves: number = 0;
-  private _history: BoardState[] = [];
+  private _history: HistoryEntry[] = [];
 
   constructor(level: Level, undo_limit: number = 3) {
     this.level = level;
@@ -35,6 +40,10 @@ export class GameSession {
 
   deadReason(maxStates: number = 80): string {
     return EngineCore.deadReason(this.state, this.level, maxStates);
+  }
+
+  softDeadlockReason(maxStates: number = 80): string {
+    return EngineCore.softDeadlockReason(this.state, this.level, maxStates);
   }
 
   legalMoves(): MoveStep[] {
@@ -56,7 +65,7 @@ export class GameSession {
     if (reason !== "") {
       return { ok: false, reason, events: [] };
     }
-    this._history.push(this.state.duplicate());
+    this._history.push({ state: this.state.duplicate(), moves: this.moves });
     const events: GameEvent[] = [];
     EngineCore.applyMove(this.state, this.level, src, j, dst, true, events, true);
     this.moves++;
@@ -68,16 +77,33 @@ export class GameSession {
     return this.undo_limit < 0 || this.undos_used < this.undo_limit;
   }
 
+  // Returns minimum undo steps (1..remainingUndos) needed to reach a solvable state, or null if none found.
+  findSolvableUndoSteps(nodeLimit: number = 1500): number | null {
+    if (!this.canUndo()) return null;
+    const maxUndo = this.undo_limit < 0
+      ? this._history.length
+      : Math.min(this._history.length, this.undo_limit - this.undos_used);
+    for (let k = 1; k <= maxUndo; k++) {
+      const st = this._history[this._history.length - k].state;
+      if (EngineCore.deadReason(st, this.level, 80) !== '') continue;
+      if (Solver.solveState(st, this.level, nodeLimit).solved) {
+        return k;
+      }
+    }
+    return null;
+  }
+
   undo(): boolean {
     if (!this.canUndo()) return false;
-    this.state = this._history.pop()!;
+    const prev = this._history.pop()!;
+    this.state = prev.state;
     this.undos_used++;
-    this.moves = Math.max(0, this.moves - 1);
+    this.moves = prev.moves;
     return true;
   }
 
   addExtraTube(): number {
-    this._history.push(this.state.duplicate());
+    this._history.push({ state: this.state.duplicate(), moves: this.moves });
     const col = EngineCore.addTube(this.state, this.level.capacity);
     if (col < 0) {
       this._history.pop();
@@ -89,9 +115,13 @@ export class GameSession {
     return Solver.findBestMove(this.state, this.level, budgetMs);
   }
 
+  hintDetailed(budgetMs: number = 180): HintResult | null {
+    return Solver.findHint(this.state, this.level, budgetMs);
+  }
+
   // Returns remaining moves for Auto-Finish when no locks/mystery balls remain
   // and the board is cleanly solvable within maxMoves.
-  getAutoFinishMoves(maxMoves: number = 8, nodeLimit: number = 400): MoveStep[] | null {
+  getAutoFinishMoves(maxMoves: number = 4, nodeLimit: number = 400): MoveStep[] | null {
     if (this.isWon()) return null;
     if (this.state.locks.some(lk => lk !== null)) return null;
     if (this.state.cols.some(col => col.some(b => isHidden(b)))) return null;
@@ -161,7 +191,7 @@ export class GameSession {
       if (EngineCore.deadReason(candidate, this.level, 80) !== '') continue;
       if (!Solver.solveState(candidate, this.level, 3000).solved) continue;
 
-      this._history.push(this.state.duplicate());
+      this._history.push({ state: this.state.duplicate(), moves: this.moves });
       this.state = candidate;
       return true;
     }

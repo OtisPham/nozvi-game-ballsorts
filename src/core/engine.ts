@@ -393,12 +393,14 @@ export class EngineCore {
     }
   }
 
-  static revealPass(st: BoardState, events: GameEvent[], recordEvents: boolean): void {
+  static revealPass(st: BoardState, events: GameEvent[], recordEvents: boolean): boolean {
+    let revealed = false;
     for (let i = 0; i < st.cols.length; i++) {
       const col = st.cols[i];
       if (col.length > 0 && isHidden(col[col.length - 1])) {
         const topIdx = col.length - 1;
         col[topIdx] -= HID;
+        revealed = true;
         if (recordEvents) {
           events.push({
             type: 'revealed',
@@ -409,6 +411,7 @@ export class EngineCore {
         }
       }
     }
+    return revealed;
   }
 
   static applyMove(
@@ -435,10 +438,20 @@ export class EngineCore {
       events.push({ type: 'moved', src, j, dst, count });
     }
 
-    if (deposit && this.collectReady(st, level, events, recordEvents) > 0) {
-      this.unlockPass(st, events, recordEvents);
+    if (deposit) {
+      for (let pass = 0; pass < 40; pass++) {
+        const collected = this.collectReady(st, level, events, recordEvents);
+        if (collected > 0) {
+          this.unlockPass(st, events, recordEvents);
+        }
+        const revealed = this.revealPass(st, events, recordEvents);
+        if ((collected === 0 && !revealed) || !this.anyReady(st)) {
+          break;
+        }
+      }
+    } else {
+      this.revealPass(st, events, recordEvents);
     }
-    this.revealPass(st, events, recordEvents);
     return true;
   }
 
@@ -605,6 +618,23 @@ export class EngineCore {
     }
 
     return seen.size === states.length;
+  }
+
+  static hasHiddenBalls(st: BoardState): boolean {
+    for (const col of st.cols) {
+      for (const b of col) {
+        if (isHidden(b)) return true;
+      }
+    }
+    return false;
+  }
+
+  static softDeadlockReason(st: BoardState, level: Level, maxStates: number = 80): string {
+    if (this.isWin(st, level)) return '';
+    if (!this.hasAnyMove(st)) return '';
+    if (this.isDoomed(st, level)) return 'doomed';
+    if (this.isClosedCycle(st, level, maxStates)) return 'closed_cycle';
+    return '';
   }
 
   static deadReason(st: BoardState, level: Level, maxStates: number = 80): string {

@@ -2,6 +2,8 @@
 Updated: 2026-11-23 · Keep under ~80 lines. One row per module, not per file.
 
 ## Entry points
+Level Checker uses `src/core/level_case.ts` for board diagnostics. `tools/level_table.ts` refreshes the [campaign level table](LEVEL_CHECKS.md) using `auditLevel()`.
+
 | What | File |
 |---|---|
 | Godot project config | `project.godot` |

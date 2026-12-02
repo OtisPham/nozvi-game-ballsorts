@@ -4,6 +4,7 @@ import { BootScene } from './scenes/BootScene';
 import { HomeScene } from './scenes/HomeScene';
 import { MapScene } from './scenes/MapScene';
 import { GameScene } from './scenes/GameScene';
+import { initGlobalDebugHub } from './core/debug_hub';
 
 const { RigbyPlugin } = rigbyPhaser(Phaser);
 
@@ -40,6 +41,7 @@ const config: Phaser.Types.Core.GameConfig = {
 
 window.addEventListener('DOMContentLoaded', () => {
   const game = new Phaser.Game(config);
+  initGlobalDebugHub(game);
   const refreshScale = () => game.scale.refresh();
   window.addEventListener('resize', refreshScale);
   window.addEventListener('orientationchange', () => setTimeout(refreshScale, 120));

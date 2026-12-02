@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { THEMES } from '../core/meta';
+import { isDebugUrl, setDebugEnabled } from '../core/debug';
 import { preloadCapybara } from '../rigby/capybara_mascot';
 
 export class BootScene extends Phaser.Scene {
@@ -8,6 +9,49 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload() {
+    this.cameras.main.setBackgroundColor(0x0c111d);
+
+    const cx = 360;
+    const cy = this.scale.height / 2;
+    const barW = 360;
+    const barH = 16;
+
+    this.add.text(cx, cy - 36, 'BALL SORT', {
+      fontFamily: 'sans-serif',
+      fontSize: '40px',
+      fontStyle: 'bold',
+      color: '#3ef2dc'
+    }).setOrigin(0.5);
+
+    const track = this.add.graphics();
+    track.fillStyle(0x161f30, 1);
+    track.fillRoundedRect(cx - barW / 2, cy + 16, barW, barH, 8);
+    track.lineStyle(1.5, 0x283652, 1);
+    track.strokeRoundedRect(cx - barW / 2, cy + 16, barW, barH, 8);
+
+    const fill = this.add.graphics();
+    const pctTxt = this.add.text(cx, cy + 54, 'Loading 0%', {
+      fontFamily: 'sans-serif',
+      fontSize: '15px',
+      fontStyle: 'bold',
+      color: '#94a3b8'
+    }).setOrigin(0.5);
+
+    this.load.on('progress', (value: number) => {
+      fill.clear();
+      const w = Math.max(16, Math.round(barW * value));
+      fill.fillStyle(0x1cf2c9, 1);
+      fill.fillRoundedRect(cx - barW / 2, cy + 16, w, barH, 8);
+      pctTxt.setText(`Loading ${Math.round(value * 100)}%`);
+      const win = typeof window !== 'undefined' ? (window as unknown as { __setLoadProgress?: (v: number) => void }) : undefined;
+      win?.__setLoadProgress?.(value);
+    });
+
+    this.load.on('complete', () => {
+      const win = typeof window !== 'undefined' ? (window as unknown as { __setLoadProgress?: (v: number) => void }) : undefined;
+      win?.__setLoadProgress?.(1);
+    });
+
     preloadCapybara(this);
     // Load image-based skins & Classic Chibi Animal Heads
     THEMES.forEach(theme => {
@@ -32,6 +76,11 @@ export class BootScene extends Phaser.Scene {
   }
 
   create() {
+    const win = typeof window !== 'undefined' ? (window as unknown as { __hideSplash?: () => void }) : undefined;
+    win?.__hideSplash?.();
+    if (isDebugUrl()) {
+      setDebugEnabled(true);
+    }
     this.scene.start('HomeScene');
   }
 

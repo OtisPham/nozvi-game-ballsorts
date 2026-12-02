@@ -14,6 +14,19 @@ import { StorageService } from '../src/core/storage';
 import { DailyQuestState } from '../src/core/quests';
 import { AnalyticsService } from '../src/core/analytics';
 import { auditLevel, auditLevelRange } from '../src/core/level_auditor';
+import { checkBoard } from '../src/core/level_case';
+import {
+  MoveTraceLogger,
+  runDifficultyBenchmark,
+  toBenchmarkCsv,
+  toMoveTraceCsv,
+  toResearchJson
+} from '../src/core/research';
+import {
+  getStreakFlameTier,
+  didLevelUpStreakFlame,
+  getStreakRescueCost
+} from '../src/core/streak';
 
 let passed = 0;
 let failed = 0;
@@ -110,8 +123,8 @@ function testLocksCountAndType() {
   // Test unlocking via unlocked column 3
   const lv3 = Level.fromString("3;4:0.00;1,11.111;2,201.222;3.120")!;
   const g3 = new GameSession(lv3);
-  const res = g3.tryMove(3, 2, 0); // collects target 0 -> unlocks both col 1 (count 1) and col 2 (type 0, 1)
-  assert(res.ok && g3.state.done === 1, "Target 0 collected");
+  const res = g3.tryMove(3, 2, 0); // collects target 0 -> unlocks both col 1 (count 1) and col 2 (type 0, 1), which are already full and chain-collect
+  assert(res.ok && g3.state.done === 3, "Target 0 collected and newly unlocked full targets chain-collected");
   assert(!EngineCore.isLocked(g3.state, 1), "Count lock unlocked");
   assert(!EngineCore.isLocked(g3.state, 2), "Type lock unlocked");
 }
@@ -132,10 +145,27 @@ function testUndoAndExtraTube() {
 }
 
 function testDeadlockReasons() {
-  // No moves
+  // No moves (hard deadlock)
   const lvStuck = Level.fromString("3;3:0.00;1.11;2.22")!;
   const gs = new GameSession(lvStuck);
   assert(gs.deadReason() === "no_moves", "Detects no_moves deadlock");
+  assert(checkBoard(lvStuck, gs.state).status === 'no_moves', "Captured stuck board has no transfer");
+  assert(gs.softDeadlockReason() === "", "no_moves is not treated as soft deadlock");
+
+  // Still has legal moves but doomed (soft deadlock)
+  const lvDoomed = Level.fromString("3;2:0.01;.")!;
+  const gsDoomed = new GameSession(lvDoomed);
+  assert(EngineCore.hasAnyMove(gsDoomed.state), "Doomed board still has legal moves");
+  assert(gsDoomed.softDeadlockReason() === "doomed", "Detects doomed soft deadlock when moves remain");
+  assert(checkBoard(lvDoomed, gsDoomed.state).status === 'inconclusive', "Unverified route is reported separately from no moves");
+
+  // Smart undo detection: 2 moves away from solvable state
+  const lvSolvable = Level.fromString("3;3:0.001;1.110;.")!;
+  const gsUndo = new GameSession(lvSolvable, 3);
+  assert(gsUndo.tryMove(0, 2, 2).ok, "Move 1 ok");
+  assert(gsUndo.tryMove(1, 2, 0).ok, "Move 2 ok");
+  const undoSteps = gsUndo.findSolvableUndoSteps(1500);
+  assert(undoSteps !== null && undoSteps >= 1, "Finds solvable undo step count");
 }
 
 function testGenerator() {
@@ -309,6 +339,194 @@ function testLevelAuditor() {
   assert(rangeRes.failures.length === 0 && rangeRes.passed === rangeRes.totalChecked, "Audit range 1..30 passes with 0 failures");
 }
 
+function testDifficultySmoothing() {
+  // 1. onFail() only drops 1 tier after 2 consecutive fails, and resets on win
+  const prog = new ProgressionState(21, 21);
+  prog.tier = 4;
+  prog.onFail();
+  assert(prog.tier === 4 && prog.consecutive_fails === 1, "First fail does not drop tier");
+  prog.onFail();
+  assert(prog.tier === 3 && prog.consecutive_fails === 0, "Second consecutive fail drops tier by 1");
+  prog.onFail();
+  assert(prog.tier === 3, "Third fail (streak 1) keeps tier at 3");
+  prog.onWin();
+  assert(prog.tier === 4 && prog.consecutive_fails === 0, "Win resets consecutive_fails and steps tier up");
+
+  // 2. Post-boss levels (21..24) keep targets >= 11, and high levels reduce board=7 share
+  let lv22Board7 = 0;
+  let lv90Board7 = 0;
+  for (let i = 0; i < 60; i++) {
+    const p22 = Generator.paramsForLevel(22, new RNG(1000 + i), 2, 'NORMAL');
+    assert(p22.targets >= 11, "Level 22 maintains targets >= 11");
+    assert(p22.locks >= 1, "Level 22 maintains locks >= 1");
+    if (p22.board === 7) lv22Board7++;
+
+    const p90 = Generator.paramsForLevel(90, new RNG(2000 + i), 2, 'NORMAL');
+    assert(p90.targets >= 12, "Level 90 maintains targets >= 12");
+    if (p90.board === 7) lv90Board7++;
+  }
+  assert(lv90Board7 < lv22Board7, "High levels spawn fewer board=7 layouts than early levels");
+}
+
+function testResearchBenchmarkAndTrace() {
+  // 1. MoveTraceLogger records moves with thinkTimeMs & legalMovesCount
+  MoveTraceLogger.clear();
+  MoveTraceLogger.startLevel(12, 2, 10000);
+  const e1 = MoveTraceLogger.recordMove(0, 4, 2, 7, 11250);
+  const e2 = MoveTraceLogger.recordMove(1, 4, 1, 5, 12000);
+  assert(e1.step === 1 && e1.thinkTimeMs === 1250 && e1.legalMovesCount === 7, "MoveTraceLogger records step 1 accurately");
+  assert(e2.step === 2 && e2.thinkTimeMs === 750 && e2.legalMovesCount === 5, "MoveTraceLogger records step 2 accurately");
+  const traceCsv = toMoveTraceCsv(MoveTraceLogger.getEntries());
+  assert(traceCsv.includes('level,tier,step,src,dst,count,thinkTimeMs,legalMovesCount,ts'), "MoveTrace CSV has expected header");
+  assert(traceCsv.includes('12,2,1,0,4,2,1250,7,11250'), "MoveTrace CSV contains step 1 row");
+
+  // 2. Batch difficulty benchmark + CSV/JSON export
+  const report = runDifficultyBenchmark(1, 10, 2, 8000, 150);
+  assert(report.rows.length === 10 && report.summary.generatedOk === 10, "Benchmark generates all 10 levels");
+  assert(report.summary.solvedCount >= 7, "Benchmark solves majority of tutorial levels 1..10 within budget");
+  assert(report.summary.avgBranchingFactor > 0, "Benchmark computes positive branchingFactor");
+  const benchCsv = toBenchmarkCsv(report);
+  assert(benchCsv.split('\n').length === 11, "Benchmark CSV has header + 10 rows");
+  const jsonStr = toResearchJson(report, [], MoveTraceLogger.getEntries());
+  const parsed = JSON.parse(jsonStr);
+  assert(parsed.moveTraceCount === 2 && parsed.benchmark.rows.length === 10, "Research JSON bundles benchmark and traces");
+  MoveTraceLogger.clear();
+}
+
+function testStreakFlameTiers() {
+  assert(getStreakFlameTier(0).tier === 0, "Streak 0 maps to tier 0 (unlit)");
+  assert(getStreakFlameTier(1).tier === 1 && getStreakFlameTier(2).tier === 1, "Streak 1-2 maps to tier 1");
+  assert(getStreakFlameTier(3).tier === 2 && getStreakFlameTier(4).tier === 2, "Streak 3-4 maps to tier 2");
+  assert(getStreakFlameTier(5).tier === 3 && getStreakFlameTier(9).tier === 3, "Streak 5-9 maps to tier 3");
+  assert(getStreakFlameTier(10).tier === 4 && getStreakFlameTier(25).tier === 4, "Streak 10+ maps to tier 4");
+  assert(didLevelUpStreakFlame(0, 1) === true, "0 -> 1 levels up flame tier");
+  assert(didLevelUpStreakFlame(1, 2) === false, "1 -> 2 stays in tier 1");
+  assert(didLevelUpStreakFlame(2, 3) === true, "2 -> 3 levels up to tier 2");
+  assert(didLevelUpStreakFlame(4, 5) === true, "4 -> 5 levels up to tier 3");
+  assert(didLevelUpStreakFlame(9, 10) === true, "9 -> 10 levels up to tier 4");
+  assert(getStreakRescueCost(0) === 0 && getStreakRescueCost(1) === 30 && getStreakRescueCost(10) === 90, "Rescue cost scales by flame tier");
+}
+
+function testBugRegressions() {
+  // Bug 1: Daily session does not overwrite or clear Campaign session
+  const prevLocalStorage = (globalThis as any).localStorage;
+  const memStore = new Map<string, string>();
+  (globalThis as any).localStorage = {
+    getItem: (k: string) => memStore.get(k) ?? null,
+    setItem: (k: string, v: string) => memStore.set(k, v),
+    removeItem: (k: string) => memStore.delete(k)
+  };
+  try {
+    const campLv = Level.fromString("4;4:0.0120;1.1021;2.2012;.")!;
+    const campSess = new GameSession(campLv);
+    assert(campSess.tryMove(0, 3, 3).ok && campSess.tryMove(2, 3, 0).ok, "Campaign makes 2 moves");
+    const campKeyBefore = campSess.state.stateKey();
+    StorageService.saveSession(campSess, 5, false, '', 1200);
+
+    const dailyLv = Level.fromString("4;3:0.0001;1.1110;.")!;
+    const dailySess = new GameSession(dailyLv);
+    assert(dailySess.tryMove(0, 3, 2).ok, "Daily makes 1 move");
+    StorageService.saveSession(dailySess, 15, true, '2026-12-01', 500);
+    StorageService.clearSession(true);
+
+    const restoredCamp = StorageService.loadSession(5, false, '');
+    assert(
+      restoredCamp !== null &&
+        restoredCamp.session.moves === 2 &&
+        restoredCamp.session.state.stateKey() === campKeyBefore,
+      "Campaign session board and move count survive Daily play and clear"
+    );
+  } finally {
+    (globalThis as any).localStorage = prevLocalStorage;
+  }
+
+  // Bug 2: Undo after Extra Tube or Shuffle preserves move count
+  {
+    const lv = Level.fromString("4;4:0.0120;1.1021;2.2012;.")!;
+    const s1 = new GameSession(lv);
+    assert(s1.tryMove(0, 3, 3).ok && s1.tryMove(2, 3, 0).ok, "2 moves before Extra Tube");
+    const keyPreExtra = s1.state.stateKey();
+    assert(s1.addExtraTube() === 4, "Extra Tube added");
+    assert(s1.undo() === true, "Undo after Extra Tube succeeds");
+    assert(s1.moves === 2 && s1.state.cols.length === 4 && !s1.state.extra_used && s1.state.stateKey() === keyPreExtra,
+      "Undo after Extra Tube restores pre-booster board and keeps move count at 2");
+
+    const s2 = new GameSession(lv);
+    assert(s2.tryMove(0, 3, 3).ok && s2.tryMove(2, 3, 0).ok, "2 moves before Shuffle");
+    const keyPreShuffle = s2.state.stateKey();
+    assert(s2.shuffle(new RNG(42)) === true, "Shuffle succeeds");
+    assert(s2.undo() === true, "Undo after Shuffle succeeds");
+    assert(s2.moves === 2 && s2.state.stateKey() === keyPreShuffle,
+      "Undo after Shuffle restores pre-shuffle board and keeps move count at 2");
+  }
+
+  // Bug 3: Newly unlocked full target is collected before deadlock/win check
+  {
+    const lv = Level.fromString("4;3:0.000;.0;1,11.1111")!;
+    const s = new GameSession(lv);
+    const res = s.tryMove(1, 0, 0);
+    assert(res.ok, "Move completing first target succeeds");
+    assert(s.state.done === 2, "Both initial and newly unlocked full target are collected");
+    assert(s.isWon(), "Win condition is satisfied after chain unlock+collect");
+    assert(s.deadReason() === '', "No false no_moves deadlock after winning");
+  }
+
+  // Bug 4: Fallback hint scoring awards reveal bonus for mystery balls (HID >= 1000)
+  {
+    const hiddenLv = Level.fromString("4;4:0.0012.0,1;1.1120;2.2201;.")!;
+    const visibleLv = Level.fromString("4;4:0.0012;1.1120;2.2201;.")!;
+    // Move top ball (2) from col 0 (which has [1000, 0, 1, 2] vs [0, 0, 1, 2]) to empty col 3
+    const hiddenSt = EngineCore.initialState(hiddenLv);
+    const visibleSt = EngineCore.initialState(visibleLv);
+    // In hiddenSt, col 0 is [1000, 0, 1, 2]; reveal happens when top ball exposes index 0.
+    // Use 2-ball col 0: [1000, 2] vs [0, 2] so moving index 1 reveals index 0.
+    hiddenSt.cols[0] = [1000, 2];
+    visibleSt.cols[0] = [1, 2];
+    const mv = { src: 0, j: 1, dst: 3 };
+    const hiddenScore = Solver.scoreMove(hiddenSt, hiddenLv, mv);
+    const visibleScore = Solver.scoreMove(visibleSt, visibleLv, mv);
+    assert(hiddenScore > visibleScore && Math.abs((hiddenScore - visibleScore) - 18.0) < 1e-6,
+      "Fallback hint awards +18 reveal bonus for mystery ball");
+  }
+
+  // Bug 5: ProgressionState.getBadge(levelNum) uses destination level
+  {
+    const prog15 = new ProgressionState(15, 15);
+    assert(prog15.getBadge() === 'HARD', "Level 15 default badge is HARD");
+    assert(prog15.getBadge(14) === 'NORMAL', "Map replay to level 14 uses NORMAL badge");
+    const prog14 = new ProgressionState(14, 15);
+    assert(prog14.getBadge(15) === 'HARD', "Map entry to unlocked level 15 uses HARD badge");
+    assert(prog14.getBadge(20) === 'VERY_HARD', "Map entry to level 20 uses VERY_HARD badge");
+  }
+
+  // Bug 6: Session deserialization rejects mismatched parallel arrays and out-of-range done
+  {
+    const lv = Level.fromString("4;4:0.0120;1.1021;2.2012;.")!;
+    const s = new GameSession(lv);
+    s.tryMove(0, 3, 3);
+    const validSnap = StorageService.serializeSession(s, 1, false, '', 100);
+    assert(StorageService.deserializeSession(JSON.stringify(validSnap)) !== null,
+      "Valid serialized session deserializes");
+
+    for (const key of ['targets', 'caps', 'gone', 'locks'] as const) {
+      const bad = JSON.parse(JSON.stringify(validSnap));
+      bad.state[key].pop();
+      assert(StorageService.deserializeSession(JSON.stringify(bad)) === null,
+        `Shortened ${key} array is rejected by deserializeSession`);
+    }
+
+    const shortCols = JSON.parse(JSON.stringify(validSnap));
+    shortCols.state.cols.pop();
+    assert(StorageService.deserializeSession(JSON.stringify(shortCols)) === null,
+      "Shortened cols array is rejected by deserializeSession");
+
+    const badDone = JSON.parse(JSON.stringify(validSnap));
+    badDone.state.done = lv.total_targets + 1;
+    assert(StorageService.deserializeSession(JSON.stringify(badDone)) === null,
+      "done > total_targets is rejected by deserializeSession");
+  }
+}
+
 console.log("=== Running TypeScript Ball Sort Core Tests ===");
 testCodecRoundtrip();
 testMulticolorMoveAndReject();
@@ -324,6 +542,10 @@ testShuffleAndDifficultyTier();
 testSessionSerialization();
 testAutoFinishQuestsAndAnalytics();
 testLevelAuditor();
+testDifficultySmoothing();
+testResearchBenchmarkAndTrace();
+testStreakFlameTiers();
+testBugRegressions();
 console.log(`=== Result: ${passed} passed, ${failed} failed ===`);
 
 if (failed > 0) {

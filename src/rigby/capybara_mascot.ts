@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { getMascotOverride } from '../core/debug';
 
 export type CapybaraMood = 'idle' | 'found' | 'cheer' | 'sad' | 'think' | 'dizzy' | 'yawn';
 export type CapybaraOutfit = 'default' | 'winter';
@@ -35,10 +36,10 @@ export function openAvatarPickerModal(
   currentId: string | undefined,
   onPick: (chosenId: string, textureKey: string) => void
 ): Phaser.GameObjects.Container {
-  const m = scene.add.container(360, 640).setDepth(1200);
+  const m = scene.add.container(360, scene.scale.height / 2).setDepth(1200);
   const bg = scene.add.graphics();
   bg.fillStyle(0x000000, 0.82);
-  bg.fillRect(-360, -640, 720, 1280);
+  bg.fillRect(-360, -scene.scale.height / 2, 720, scene.scale.height);
   bg.fillStyle(0x1b2232, 0.98);
   bg.fillRoundedRect(-265, -315, 530, 630, 26);
   bg.lineStyle(2, 0x00f5d4, 0.75);
@@ -106,8 +107,10 @@ export function openAvatarPickerModal(
 }
 
 const RIG_KEY = 'animal:capybara';
-const STATIC_KEY = 'capybara_static';
 const DESIGN_HEIGHT = 200;
+const SHEET_KEY = 'capybara_noel_sheet';
+const ANIM_KEY = 'capybara_noel_idle';
+const STATIC_KEY = 'capybara_static';
 
 export function preloadCapybara(scene: Phaser.Scene): void {
   const anyLoad = scene.load as any;
@@ -118,6 +121,12 @@ export function preloadCapybara(scene: Phaser.Scene): void {
       'assets/animals/rigby/capybara/capybara.atlas'
     );
   }
+  if (!scene.textures.exists(SHEET_KEY)) {
+    scene.load.spritesheet(SHEET_KEY, 'assets/animals/capybara_noel_sheet.png', {
+      frameWidth: 256,
+      frameHeight: 256
+    });
+  }
   if (!scene.textures.exists(STATIC_KEY)) {
     scene.load.image(STATIC_KEY, 'assets/animals/capybara.png');
   }
@@ -126,32 +135,65 @@ export function preloadCapybara(scene: Phaser.Scene): void {
 export class CapybaraMascot {
   private scene: Phaser.Scene;
   private skeleton: any = null;
+  private sprite: Phaser.GameObjects.Sprite | null = null;
   private fallbackImg: Phaser.GameObjects.Image | null = null;
   private hitZone: Phaser.GameObjects.Zone | null = null;
   private currentMood: CapybaraMood = 'idle';
+  private baseY: number = 0;
+  private baseScale: number = 1;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, heightPx: number, depth = 10, outfit: CapybaraOutfit = 'default') {
+  constructor(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    heightPx: number,
+    depth = 10,
+    outfit: CapybaraOutfit = 'default',
+    interactive = true,
+    onTap?: () => void
+  ) {
     this.scene = scene;
+    const override = getMascotOverride();
+    const useEventMascot = override === 'event' || (override === 'auto' && outfit === 'winter');
+
     const anyAdd = scene.add as any;
     const isWebGL = scene.sys.game.renderer.type === Phaser.WEBGL;
     const hasRig = isWebGL && typeof anyAdd.rigby === 'function' && scene.cache.custom?.rigby2d?.has(RIG_KEY);
 
-    if (hasRig) {
+    if (useEventMascot && scene.textures.exists(SHEET_KEY)) {
+      if (!scene.anims.exists(ANIM_KEY)) {
+        scene.anims.create({
+          key: ANIM_KEY,
+          frames: scene.anims.generateFrameNumbers(SHEET_KEY, { start: 0, end: 15 }),
+          frameRate: 14,
+          repeat: -1
+        });
+      }
+      this.baseScale = heightPx / 256;
+      this.baseY = y - heightPx * 0.5;
+      this.sprite = scene.add.sprite(x, this.baseY, SHEET_KEY, 0);
+      this.sprite.setScale(this.baseScale);
+      this.sprite.setDepth(depth);
+      this.sprite.play(ANIM_KEY);
+    } else if (hasRig) {
       this.skeleton = anyAdd.rigby(x, y, RIG_KEY, 'idle', true);
       this.skeleton.setScale(heightPx / DESIGN_HEIGHT);
       this.skeleton.setDepth(depth);
-      if (outfit !== 'default') {
+      if (override === 'core') {
+        this.setOutfit('default');
+      } else if (outfit !== 'default') {
         this.setOutfit(outfit);
       }
     } else if (scene.textures.exists(STATIC_KEY)) {
-      this.fallbackImg = scene.add.image(x, y - heightPx * 0.5, STATIC_KEY);
-      const scale = heightPx / Math.max(this.fallbackImg.height, 1);
-      this.fallbackImg.setScale(scale);
+      this.baseY = y - heightPx * 0.5;
+      this.fallbackImg = scene.add.image(x, this.baseY, STATIC_KEY);
+      this.baseScale = heightPx / Math.max(this.fallbackImg.height, 1);
+      this.fallbackImg.setScale(this.baseScale);
       this.fallbackImg.setDepth(depth);
       scene.tweens.add({
         targets: this.fallbackImg,
-        scaleY: scale * 0.96,
-        scaleX: scale * 1.03,
+        scaleY: this.baseScale * 0.96,
+        scaleX: this.baseScale * 1.03,
         duration: 1300,
         yoyo: true,
         repeat: -1,
@@ -160,12 +202,15 @@ export class CapybaraMascot {
     }
 
     // Invisible tap zone for interactive cheer/reaction
-    this.hitZone = scene.add.zone(x, y - heightPx * 0.5, heightPx * 0.95, heightPx)
-      .setDepth(depth + 1)
-      .setInteractive({ useHandCursor: true });
-    this.hitZone.on('pointerdown', () => {
-      this.react('cheer', false);
-    });
+    if (interactive) {
+      this.hitZone = scene.add.zone(x, y - heightPx * 0.5, heightPx * 0.95, heightPx)
+        .setDepth(depth + 1)
+        .setInteractive({ useHandCursor: true });
+      this.hitZone.on('pointerdown', () => {
+        this.react('cheer', false);
+        onTap?.();
+      });
+    }
   }
 
   public setOutfit(outfit: CapybaraOutfit): this {
@@ -180,34 +225,68 @@ export class CapybaraMascot {
   }
 
   public react(mood: CapybaraMood, loop = false, onComplete?: () => void): void {
-    if (!this.skeleton) {
-      if (this.fallbackImg && this.scene) {
-        this.scene.tweens.add({
-          targets: this.fallbackImg,
-          y: this.fallbackImg.y - 12,
-          duration: 150,
-          yoyo: true,
-          ease: 'Quad.easeOut',
-          onComplete
-        });
+    if (this.skeleton) {
+      if (this.currentMood === mood && loop) return;
+      this.currentMood = mood;
+      this.skeleton.play(mood, loop, 0.16);
+      if (!loop && mood !== 'idle') {
+        this.skeleton.queue('idle', true, 0.2);
+        this.currentMood = 'idle';
+      }
+      if (onComplete) {
+        this.scene.time.delayedCall(900, onComplete);
       }
       return;
     }
 
-    if (this.currentMood === mood && loop) return;
-    this.currentMood = mood;
-    this.skeleton.play(mood, loop, 0.16);
-    if (!loop && mood !== 'idle') {
-      this.skeleton.queue('idle', true, 0.2);
-      this.currentMood = 'idle';
+    const target = this.sprite ?? this.fallbackImg;
+    if (!target || !this.scene) {
+      if (onComplete) onComplete();
+      return;
     }
-    if (onComplete) {
-      this.scene.time.delayedCall(900, onComplete);
+
+    this.scene.tweens.killTweensOf(target);
+    target.setY(this.baseY);
+    target.setScale(this.baseScale);
+
+    if (mood === 'cheer' || mood === 'found') {
+      this.scene.tweens.add({
+        targets: target,
+        y: this.baseY - 14,
+        scaleX: this.baseScale * 1.05,
+        scaleY: this.baseScale * 0.96,
+        duration: 160,
+        yoyo: true,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          target.setY(this.baseY);
+          target.setScale(this.baseScale);
+          if (onComplete) onComplete();
+        }
+      });
+      return;
     }
+
+    if (mood === 'sad') {
+      this.scene.tweens.add({
+        targets: target,
+        y: this.baseY + 4,
+        scaleY: this.baseScale * 0.94,
+        scaleX: this.baseScale * 1.04,
+        duration: 380,
+        yoyo: true,
+        ease: 'Sine.easeInOut',
+        onComplete
+      });
+      return;
+    }
+
+    if (onComplete) onComplete();
   }
 
   public setDepth(depth: number): this {
     this.skeleton?.setDepth(depth);
+    this.sprite?.setDepth(depth);
     this.fallbackImg?.setDepth(depth);
     this.hitZone?.setDepth(depth + 1);
     return this;
@@ -215,8 +294,10 @@ export class CapybaraMascot {
 
   public setPosition(x: number, y: number): this {
     this.skeleton?.setPosition(x, y);
-    if (this.fallbackImg) {
-      this.fallbackImg.setPosition(x, y - this.fallbackImg.displayHeight * 0.5);
+    const target = this.sprite ?? this.fallbackImg;
+    if (target) {
+      this.baseY = y - target.displayHeight * 0.5;
+      target.setPosition(x, this.baseY);
     }
     if (this.hitZone) {
       this.hitZone.setPosition(x, y - this.hitZone.height * 0.5);
@@ -225,15 +306,17 @@ export class CapybaraMascot {
   }
 
   public get displayObject(): Phaser.GameObjects.GameObject | null {
-    return this.skeleton ?? this.fallbackImg;
+    return this.skeleton ?? this.sprite ?? this.fallbackImg;
   }
 
   public destroy(): void {
     this.hitZone?.destroy();
     this.skeleton?.destroy();
+    this.sprite?.destroy();
     this.fallbackImg?.destroy();
     this.hitZone = null;
     this.skeleton = null;
+    this.sprite = null;
     this.fallbackImg = null;
   }
 }
