@@ -1663,14 +1663,15 @@ export class GameScene extends Phaser.Scene {
 
   private handleQuickRetry() {
     if (this.isAnimating || this.activeModal) return;
-    if (this.pendingBooster !== 'retry') {
-      this.soundMgr.playSelect();
-      this.showBoosterConfirmToast('retry');
-      return;
-    }
     this.clearBoosterConfirm();
     this.soundMgr.playSelect();
-    this.startLevel(this.progression.current_level, this.dailyDateStr);
+    this.confirmAbandonIfInProgress('chơi lại', () => {
+      if (!this.energy.hasLife()) {
+        this.showOutOfLivesModal();
+        return;
+      }
+      this.startLevel(this.progression.current_level, this.dailyDateStr);
+    });
   }
 
   private handleUndo() {
@@ -2370,7 +2371,7 @@ export class GameScene extends Phaser.Scene {
     // 7. Bottom Utility Icon Buttons (Replay, Home)
     const utilBtns = [
       { x: -52, icon: '↺', action: () => this.startLevel(clearedLevel, this.dailyDateStr) },
-      { x: 52, icon: '🏠', action: () => this.scene.start('HomeScene') }
+      { x: 52, icon: '🏠', action: () => this.exitToScene('HomeScene') }
     ];
     utilBtns.forEach(ub => {
       const uCont = this.add.container(ub.x, 268);
@@ -2670,7 +2671,7 @@ export class GameScene extends Phaser.Scene {
 
     // 7. Bottom 2 Utility Buttons (Home & Settings)
     const botBtns = [
-      { x: -52, icon: '🏠', action: () => this.scene.start('HomeScene') },
+      { x: -52, icon: '🏠', action: () => this.exitToScene('HomeScene') },
       { x: 52, icon: '⚙️', action: () => this.showSettingsModal() }
     ];
     botBtns.forEach(bb => {
@@ -2992,9 +2993,31 @@ export class GameScene extends Phaser.Scene {
 
     // 4. Three Clean Navigation Buttons (Home, Retry & Level Map)
     const navBtns = [
-      { x: -152, icon: '🏠 Home', color: 0x0077b6, action: () => this.scene.start('HomeScene') },
-      { x: 0, icon: '↺ Retry', color: 0xb45309, action: () => this.startLevel(this.progression.current_level, this.dailyDateStr) },
-      { x: 152, icon: '🗺️ Map', color: 0x264653, action: () => this.scene.start('MapScene') }
+      {
+        x: -152,
+        icon: '🏠 Home',
+        color: 0x0077b6,
+        action: () => this.confirmAbandonIfInProgress('về Home', () => this.exitToScene('HomeScene'))
+      },
+      {
+        x: 0,
+        icon: '↺ Retry',
+        color: 0xb45309,
+        action: () =>
+          this.confirmAbandonIfInProgress('chơi lại', () => {
+            if (!this.energy.hasLife()) {
+              this.showOutOfLivesModal();
+              return;
+            }
+            this.startLevel(this.progression.current_level, this.dailyDateStr);
+          })
+      },
+      {
+        x: 152,
+        icon: '🗺️ Map',
+        color: 0x264653,
+        action: () => this.confirmAbandonIfInProgress('ra Map', () => this.exitToScene('MapScene'))
+      }
     ];
     navBtns.forEach(nb => {
       const nCont = this.add.container(nb.x, 120);
@@ -3926,8 +3949,110 @@ export class GameScene extends Phaser.Scene {
       fontStyle: 'bold',
       color: '#dbe4f0'
     }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    homeBtn.on('pointerdown', () => this.scene.start('HomeScene'));
+    homeBtn.on('pointerdown', () => this.exitToScene('HomeScene'));
     m.add(homeBtn);
+
+    this.activeModal = m;
+  }
+
+  private exitToScene(targetScene: 'HomeScene' | 'MapScene') {
+    StorageService.clearSession(this.isDailyMode);
+    this.scene.start(targetScene);
+  }
+
+  private confirmAbandonIfInProgress(actionLabel: string, onConfirm: () => void) {
+    if (!this.session || this.session.moves === 0 || this.session.isWon()) {
+      StorageService.clearSession(this.isDailyMode);
+      onConfirm();
+      return;
+    }
+    this.showAbandonConfirmModal(actionLabel, onConfirm);
+  }
+
+  private showAbandonConfirmModal(actionLabel: string, onConfirm: () => void) {
+    this.closeModal();
+    const m = this.add.container(360, this.scale.height / 2).setDepth(1300);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 0.72);
+    bg.fillRect(-360, -this.scale.height / 2, 720, this.scale.height);
+    bg.fillStyle(0xfffdf8, 0.99);
+    bg.fillRoundedRect(-265, -210, 530, 420, 26);
+    bg.lineStyle(2.5, 0xe85d3f, 0.95);
+    bg.strokeRoundedRect(-265, -210, 530, 420, 26);
+    m.add(bg);
+
+    m.add(
+      this.add.text(0, -148, '⚠️  BỎ DỞ VÁN CHƠI?', {
+        fontFamily: 'sans-serif',
+        fontSize: '26px',
+        fontStyle: 'bold',
+        color: '#c86d2d'
+      }).setOrigin(0.5)
+    );
+
+    const streakNote = this.meta.winStreak > 0
+      ? `\nvà mất chuỗi thắng 🔥${this.meta.winStreak}`
+      : '';
+    m.add(
+      this.add.text(
+        0,
+        -52,
+        `Nếu ${actionLabel} lúc này, bạn sẽ mất 1 mạng ⚡${streakNote}.\nBạn chắc chắn muốn tiếp tục chứ?`,
+        {
+          fontFamily: 'sans-serif',
+          fontSize: '18px',
+          color: '#5c3a21',
+          align: 'center',
+          lineSpacing: 8,
+          wordWrap: { width: 460 }
+        }
+      ).setOrigin(0.5)
+    );
+
+    const confirmBtn = this.add.container(0, 62);
+    const cBg = this.add.graphics();
+    cBg.fillStyle(0xe85d3f, 1);
+    cBg.fillRoundedRect(-200, -30, 400, 60, 18);
+    confirmBtn.add([
+      cBg,
+      this.add.text(0, 0, `MẤT 1 MẠNG & ${actionLabel.toUpperCase()}`, {
+        fontFamily: 'sans-serif',
+        fontSize: '17px',
+        fontStyle: 'bold',
+        color: '#ffffff'
+      }).setOrigin(0.5)
+    ]);
+    confirmBtn.setSize(400, 60).setInteractive({ useHandCursor: true });
+    confirmBtn.on('pointerdown', () => {
+      this.soundMgr.playSelect();
+      this.energy.consumeLife();
+      this.meta.winStreak = 0;
+      StorageService.save(this.progression, this.meta, this.settings, this.energy, this.quests);
+      StorageService.clearSession(this.isDailyMode);
+      this.closeModal();
+      onConfirm();
+    });
+    m.add(confirmBtn);
+
+    const cancelBtn = this.add.container(0, 142);
+    const kBg = this.add.graphics();
+    kBg.fillStyle(0x22c55e, 1);
+    kBg.fillRoundedRect(-200, -28, 400, 56, 18);
+    cancelBtn.add([
+      kBg,
+      this.add.text(0, 0, 'CHƠI TIẾP', {
+        fontFamily: 'sans-serif',
+        fontSize: '18px',
+        fontStyle: 'bold',
+        color: '#ffffff'
+      }).setOrigin(0.5)
+    ]);
+    cancelBtn.setSize(400, 56).setInteractive({ useHandCursor: true });
+    cancelBtn.on('pointerdown', () => {
+      this.soundMgr.playSelect();
+      this.closeModal();
+    });
+    m.add(cancelBtn);
 
     this.activeModal = m;
   }
