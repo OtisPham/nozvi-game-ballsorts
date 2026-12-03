@@ -10,7 +10,7 @@ import { DailyQuestState, DAILY_QUESTS } from '../core/quests';
 import { AnalyticsService } from '../core/analytics';
 import { getMascotOverride } from '../core/debug';
 import { CapybaraMascot, resolveAvatarTexture, openAvatarPickerModal } from '../rigby/capybara_mascot';
-import { getScreenLayout, buildBottomNav as renderSharedBottomNav } from './layout';
+import { getScreenLayout } from './layout';
 import { CampfireFlame } from '../ui/campfire_flame';
 import { getStreakFlameTier, STREAK_FLAME_TIERS } from '../core/streak';
 
@@ -23,7 +23,6 @@ export class HomeScene extends Phaser.Scene {
   private soundMgr!: SoundManager;
   private activeModal: Phaser.GameObjects.Container | null = null;
   private coinsText!: Phaser.GameObjects.Text;
-  private starsText!: Phaser.GameObjects.Text;
   private energyText!: Phaser.GameObjects.Text;
   private tokenCountTxt?: Phaser.GameObjects.Text;
 
@@ -52,7 +51,6 @@ export class HomeScene extends Phaser.Scene {
     this.buildTitle(midShift);
     this.buildShowcaseCard(midShift);
     this.buildPlaySection(midShift);
-    this.buildBottomNav('play');
 
     if (launchData?.openTab === 'shop') {
       this.showGiftShopModal();
@@ -247,10 +245,10 @@ export class HomeScene extends Phaser.Scene {
 
     // Lives / Energy Pill
     g.fillStyle(0xfffdf8, 0.96);
-    g.fillRoundedRect(104, 27 + safeTop, 154, 58, 29);
+    g.fillRoundedRect(108, 27 + safeTop, 174, 58, 29);
     g.lineStyle(1.5, 0xe5d4be, 1);
-    g.strokeRoundedRect(104, 27 + safeTop, 154, 58, 29);
-    this.energyText = this.add.text(181, 56 + safeTop, '⚡ 5', {
+    g.strokeRoundedRect(108, 27 + safeTop, 174, 58, 29);
+    this.energyText = this.add.text(195, 56 + safeTop, '⚡ 5', {
       fontFamily: 'sans-serif',
       fontSize: '22px',
       fontStyle: 'bold',
@@ -260,69 +258,47 @@ export class HomeScene extends Phaser.Scene {
 
     // Coins Pill
     g.fillStyle(0xfffdf8, 0.96);
-    g.fillRoundedRect(272, 27 + safeTop, 214, 58, 29);
+    g.fillRoundedRect(298, 27 + safeTop, 224, 58, 29);
     g.lineStyle(1.5, 0xe5d4be, 1);
-    g.strokeRoundedRect(272, 27 + safeTop, 214, 58, 29);
-    this.add.text(304, 56 + safeTop, '🪙', { fontSize: '25px' }).setOrigin(0.5);
-    this.coinsText = this.add.text(376, 56 + safeTop, this.meta.coins.toLocaleString('en-US'), {
+    g.strokeRoundedRect(298, 27 + safeTop, 224, 58, 29);
+    this.add.text(330, 56 + safeTop, '🪙', { fontSize: '25px' }).setOrigin(0.5);
+    this.coinsText = this.add.text(406, 56 + safeTop, this.meta.coins.toLocaleString('en-US'), {
       fontFamily: 'sans-serif',
       fontSize: '23px',
       fontStyle: 'bold',
       color: '#8b5a3c'
     }).setOrigin(0.5);
     g.fillStyle(0x22c55e, 1);
-    g.fillCircle(460, 56 + safeTop, 17);
-    this.add.text(460, 55 + safeTop, '+', { fontSize: '22px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5);
+    g.fillCircle(494, 56 + safeTop, 17);
+    this.add.text(494, 55 + safeTop, '+', { fontSize: '22px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5);
 
-    // Stars Pill
-    g.fillStyle(0xfffdf8, 0.96);
-    g.fillRoundedRect(500, 27 + safeTop, 202, 58, 29);
-    g.lineStyle(1.5, 0xe5d4be, 1);
-    g.strokeRoundedRect(500, 27 + safeTop, 202, 58, 29);
-    this.add.text(532, 56 + safeTop, '⭐', { fontSize: '25px' }).setOrigin(0.5);
-    this.starsText = this.add.text(598, 56 + safeTop, `${this.meta.stars}`, {
-      fontFamily: 'sans-serif',
-      fontSize: '23px',
-      fontStyle: 'bold',
-      color: '#8b5a3c'
-    }).setOrigin(0.5);
-    g.fillStyle(0x22c55e, 1);
-    g.fillCircle(674, 56 + safeTop, 17);
-    this.add.text(674, 55 + safeTop, '+', { fontSize: '22px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5);
+    // Compact Circular Settings Button (top-right, just like casual mobile games)
+    const setBtn = this.add.container(660, 56 + safeTop);
+    const sBg = this.add.graphics();
+    sBg.fillStyle(0x8c7051, 0.14);
+    sBg.fillCircle(0, 3, 29);
+    sBg.fillStyle(0xfffdf8, 0.98);
+    sBg.fillCircle(0, 0, 29);
+    sBg.lineStyle(1.5, 0xe5d4be, 1);
+    sBg.strokeCircle(0, 0, 29);
+    const sIc = this.add.text(0, 0, '⚙️', { fontSize: '28px' }).setOrigin(0.5);
+    setBtn.add([sBg, sIc]);
+    setBtn.setSize(62, 62).setInteractive({ useHandCursor: true });
+    setBtn.on('pointerdown', () => {
+      this.soundMgr.playSelect();
+      this.showSettingsModal();
+    });
   }
 
   private buildTitle(yOffset: number = 0) {
-    this.add.text(360, 148 + yOffset, 'BALL SORT', {
+    this.add.text(360, 160 + yOffset, 'BALL SORT', {
       fontFamily: 'sans-serif',
-      fontSize: '56px',
+      fontSize: '58px',
       fontStyle: 'bold',
       color: '#ffffff',
       stroke: '#2c5d9e',
       strokeThickness: 8
     }).setOrigin(0.5);
-
-    const questCont = this.add.container(360, 204 + yOffset);
-    const qBg = this.add.graphics();
-    qBg.fillStyle(0xfffdf8, 0.94);
-    qBg.fillRoundedRect(-124, -18, 248, 36, 18);
-    qBg.lineStyle(1.5, 0xe5d4be, 1);
-    qBg.strokeRoundedRect(-124, -18, 248, 36, 18);
-    questCont.add(qBg);
-    const qLabel = this.add.text(0, 0, '★  DAILY QUESTS  ★', {
-      fontFamily: 'sans-serif',
-      fontSize: '17px',
-      fontStyle: 'bold',
-      color: '#c86d2d'
-    }).setOrigin(0.5);
-    questCont.add(qLabel);
-    if (this.quests && this.quests.hasClaimable()) {
-      const dot = this.add.graphics();
-      dot.fillStyle(0xff4757, 1);
-      dot.fillCircle(106, -6, 7);
-      questCont.add(dot);
-    }
-    questCont.setSize(240, 40).setInteractive({ useHandCursor: true });
-    questCont.on('pointerdown', () => this.showDailyQuestsModal());
   }
 
   private showDailyQuestsModal() {
@@ -541,45 +517,82 @@ export class HomeScene extends Phaser.Scene {
       }
     });
 
-    // 3 compact utility pills below mascot: Gift Shop · Daily Spin · Skins
+    // 4 compact circular icon buttons flanking the mascot (replaces both footer bar & 3 wide pills)
     const activeTokenStr = () =>
       this.meta.getTheme().id === 'christmas'
-        ? `❄️ ${this.meta.snowflakes}`
-        : `🍊 ${this.meta.yuzu}`;
+        ? `❄️${this.meta.snowflakes}`
+        : `🍊${this.meta.yuzu}`;
 
-    const makePill = (x: number, label: string, fill: number, stroke: number, txtColor: string, onClick: () => void) => {
-      const p = this.add.container(x, 520 + yOffset);
-      const pBg = this.add.graphics();
-      pBg.fillStyle(fill, 0.94);
-      pBg.fillRoundedRect(-78, -21, 156, 42, 14);
-      pBg.lineStyle(1.5, stroke, 0.7);
-      pBg.strokeRoundedRect(-78, -21, 156, 42, 14);
-      const pTxt = this.add.text(0, 0, label, {
+    const makeCircleBtn = (
+      x: number,
+      y: number,
+      icon: string,
+      label: string,
+      fill: number,
+      stroke: number,
+      onClick: () => void,
+      hasDot: boolean = false
+    ) => {
+      const cont = this.add.container(x, y);
+      const bg = this.add.graphics();
+      bg.fillStyle(0x8c7051, 0.14);
+      bg.fillCircle(0, 4, 34);
+      bg.fillStyle(fill, 0.97);
+      bg.fillCircle(0, 0, 34);
+      bg.lineStyle(2, stroke, 1);
+      bg.strokeCircle(0, 0, 34);
+      cont.add(bg);
+
+      cont.add(this.add.text(0, -1, icon, { fontSize: '30px' }).setOrigin(0.5));
+      const lb = this.add.text(0, 48, label, {
         fontFamily: 'sans-serif',
-        fontSize: '15px',
+        fontSize: '14px',
         fontStyle: 'bold',
-        color: txtColor
+        color: '#6e472b'
       }).setOrigin(0.5);
-      p.add([pBg, pTxt]);
-      p.setSize(156, 42).setInteractive({ useHandCursor: true });
-      p.on('pointerdown', onClick);
-      return pTxt;
+      cont.add(lb);
+
+      if (hasDot) {
+        const dot = this.add.circle(24, -24, 7, 0xef4444, 1);
+        cont.add(dot);
+      }
+
+      cont.setSize(76, 94).setInteractive({ useHandCursor: true });
+      cont.on('pointerdown', () => {
+        this.soundMgr.playSelect();
+        onClick();
+      });
+      return lb;
     };
 
-    this.tokenCountTxt = makePill(186, `🎁 ${activeTokenStr()}`, 0xfffdf8, 0xe5d4be, '#c86d2d', () => {
-      this.soundMgr.playSelect();
-      this.showGiftShopModal();
-    });
+    makeCircleBtn(
+      76,
+      304 + yOffset,
+      '📋',
+      'Quests',
+      0xfffdf8,
+      0xe5d4be,
+      () => this.showDailyQuestsModal(),
+      Boolean(this.quests && this.quests.hasClaimable())
+    );
 
-    makePill(360, '🎡 Spin', 0xfcd34d, 0xf59e0b, '#5c3a21', () => {
-      this.soundMgr.playSelect();
+    this.tokenCountTxt = makeCircleBtn(
+      76,
+      432 + yOffset,
+      '🎁',
+      activeTokenStr(),
+      0xfffdf8,
+      0xe5d4be,
+      () => this.showGiftShopModal()
+    );
+
+    makeCircleBtn(644, 304 + yOffset, '🎡', 'Spin', 0xfcd34d, 0xf59e0b, () => {
       this.showDailySpinModal(() => {
-        this.tokenCountTxt?.setText(`🎁 ${activeTokenStr()}`);
+        this.tokenCountTxt?.setText(activeTokenStr());
       });
     });
 
-    makePill(534, '🎨 Skins', 0xfffdf8, 0xe5d4be, '#6e472b', () => {
-      this.soundMgr.playSelect();
+    makeCircleBtn(644, 432 + yOffset, '🎨', 'Skins', 0xfffdf8, 0xe5d4be, () => {
       this.showSkinSelectorModal();
     });
   }
@@ -684,16 +697,19 @@ export class HomeScene extends Phaser.Scene {
   }
 
   private buildPlaySection(yOffset: number = 0) {
+    const layout = getScreenLayout(this);
     const badge = this.progression.getBadge();
     const diffStr = badge === 'VERY_HARD' ? 'Very Hard' : badge === 'HARD' ? 'Hard' : 'Normal';
 
+    const playY = Math.max(660 + yOffset, layout.height - layout.safeBottom - 220);
+
     // 1. Primary Hero Play Button (centered, bold & clean)
-    const playBtn = this.add.container(360, 636 + yOffset);
+    const playBtn = this.add.container(360, playY);
     const pBg = this.add.graphics();
     pBg.fillStyle(0x15803d, 1);
-    pBg.fillRoundedRect(-280, -44, 560, 92, 24);
+    pBg.fillRoundedRect(-280, -44, 560, 94, 26);
     pBg.fillStyle(0x22c55e, 1);
-    pBg.fillRoundedRect(-280, -48, 560, 86, 24);
+    pBg.fillRoundedRect(-280, -48, 560, 88, 26);
     playBtn.add(pBg);
 
     const playTitle = this.add.text(0, -14, `▶  PLAY LEVEL ${this.progression.current_level}`, {
@@ -710,33 +726,53 @@ export class HomeScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     playBtn.add([playTitle, playSub]);
-    playBtn.setSize(560, 92).setInteractive({ useHandCursor: true });
+    playBtn.setSize(560, 94).setInteractive({ useHandCursor: true });
     playBtn.on('pointerdown', () => {
       this.soundMgr.playSelect();
       this.tryLaunchGame(this.progression.current_level);
     });
 
-    // 2. Centered secondary Daily Challenge button (Map is in the bottom footer bar)
+    // 2. Secondary compact row: Daily Challenge & Map
     const today = new Date().toISOString().slice(0, 10);
     const dailyDone = this.meta.isDailyCompleted(today);
+    const rowY = playY + 96;
 
-    const dailyBtn = this.add.container(360, 746 + yOffset);
+    const dailyBtn = this.add.container(215, rowY);
     const dBg = this.add.graphics();
     dBg.fillStyle(dailyDone ? 0xfffdf8 : 0xfcd34d, 1);
-    dBg.fillRoundedRect(-280, -31, 560, 62, 18);
+    dBg.fillRoundedRect(-135, -30, 270, 60, 20);
     dBg.lineStyle(1.5, dailyDone ? 0xe5d4be : 0xf59e0b, 1);
-    dBg.strokeRoundedRect(-280, -31, 560, 62, 18);
-    const dailyTxt = this.add.text(0, 0, dailyDone ? '📅 DAILY CHALLENGE  ✅' : '📅 DAILY CHALLENGE (+50 🪙)', {
+    dBg.strokeRoundedRect(-135, -30, 270, 60, 20);
+    const dailyTxt = this.add.text(0, 0, dailyDone ? '📅 DAILY  ✅' : '📅 DAILY (+50🪙)', {
       fontFamily: 'sans-serif',
-      fontSize: '18px',
+      fontSize: '17px',
       fontStyle: 'bold',
       color: dailyDone ? '#16a34a' : '#5c3a21'
     }).setOrigin(0.5);
     dailyBtn.add([dBg, dailyTxt]);
-    dailyBtn.setSize(560, 62).setInteractive({ useHandCursor: true });
+    dailyBtn.setSize(270, 60).setInteractive({ useHandCursor: true });
     dailyBtn.on('pointerdown', () => {
       this.soundMgr.playSelect();
       this.tryLaunchGame(15, today);
+    });
+
+    const mapBtn = this.add.container(505, rowY);
+    const mBg = this.add.graphics();
+    mBg.fillStyle(0xfffdf8, 0.96);
+    mBg.fillRoundedRect(-135, -30, 270, 60, 20);
+    mBg.lineStyle(1.5, 0xe5d4be, 1);
+    mBg.strokeRoundedRect(-135, -30, 270, 60, 20);
+    const mapTxt = this.add.text(0, 0, `🧭 MAP (Lv.${this.progression.current_level})`, {
+      fontFamily: 'sans-serif',
+      fontSize: '17px',
+      fontStyle: 'bold',
+      color: '#6e472b'
+    }).setOrigin(0.5);
+    mapBtn.add([mBg, mapTxt]);
+    mapBtn.setSize(270, 60).setInteractive({ useHandCursor: true });
+    mapBtn.on('pointerdown', () => {
+      this.soundMgr.playSelect();
+      this.scene.start('MapScene');
     });
   }
 
@@ -1273,15 +1309,7 @@ export class HomeScene extends Phaser.Scene {
     }).setOrigin(0.5);
   }
 
-  private buildBottomNav(activeTab: 'shop' | 'events' | 'play' | 'map' | 'settings') {
-    renderSharedBottomNav(this, activeTab, this.soundMgr, {
-      shop: () => this.showGiftShopModal(),
-      events: () => this.showEventsModal(),
-      play: () => {},
-      map: () => this.scene.start('MapScene'),
-      settings: () => this.showSettingsModal()
-    });
-  }
+
 
   private showEventsModal() {
     if (this.activeModal) {

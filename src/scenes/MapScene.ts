@@ -4,8 +4,8 @@ import { ProgressionState } from '../core/progression';
 import { MetaState } from '../core/meta';
 import { SoundManager } from '../audio/sound';
 import { EnergyState, MAX_LIVES } from '../core/energy';
-import { CapybaraMascot, resolveAvatarTexture, openAvatarPickerModal } from '../rigby/capybara_mascot';
-import { getScreenLayout, buildBottomNav as renderSharedBottomNav, ScreenLayout } from './layout';
+import { CapybaraMascot } from '../rigby/capybara_mascot';
+import { getScreenLayout, ScreenLayout } from './layout';
 
 export class MapScene extends Phaser.Scene {
   private progression!: ProgressionState;
@@ -42,7 +42,6 @@ export class MapScene extends Phaser.Scene {
     this.buildScrollableMap();
     this.buildTopOverlayBar();
     this.buildStagePreviewBar();
-    this.buildBottomNav();
     this.setupScrollControls();
   }
 
@@ -321,60 +320,57 @@ export class MapScene extends Phaser.Scene {
   private buildTopOverlayBar() {
     const safeTop = this.layout.safeTop;
     const g = this.add.graphics();
-    g.fillStyle(0x0b111c, 0.92);
+    g.fillStyle(0xefe6d8, 0.94);
     g.fillRect(0, 0, 720, 118 + safeTop);
 
-    // Compact circular avatar icon (left)
-    g.fillStyle(0x161f30, 1);
-    g.fillCircle(48, 38 + safeTop, 24);
-    g.lineStyle(2, 0x00f5d4, 1);
-    g.strokeCircle(48, 38 + safeTop, 24);
-    const avKey = resolveAvatarTexture(this, this.settings.avatarId);
-    let avImg: Phaser.GameObjects.Image | null = null;
-    if (avKey) {
-      avImg = this.add.image(48, 38 + safeTop, avKey).setDisplaySize(36, 36);
-    } else {
-      this.add.text(48, 38 + safeTop, '🐧', { fontSize: '22px' }).setOrigin(0.5);
-    }
-    const avZone = this.add.zone(48, 38 + safeTop, 56, 56).setInteractive({ useHandCursor: true });
-    avZone.on('pointerdown', () => {
+    // Compact Back to Home button (top-left)
+    const backBtn = this.add.container(54, 38 + safeTop);
+    const bBg = this.add.graphics();
+    bBg.fillStyle(0xfffdf8, 1);
+    bBg.fillRoundedRect(-40, -24, 80, 48, 24);
+    bBg.lineStyle(1.5, 0xe5d4be, 1);
+    bBg.strokeRoundedRect(-40, -24, 80, 48, 24);
+    const bTxt = this.add.text(0, 0, '◀ Home', {
+      fontFamily: 'sans-serif',
+      fontSize: '15px',
+      fontStyle: 'bold',
+      color: '#6e472b'
+    }).setOrigin(0.5);
+    backBtn.add([bBg, bTxt]);
+    backBtn.setSize(80, 48).setInteractive({ useHandCursor: true });
+    backBtn.on('pointerdown', () => {
       this.soundMgr.playSelect();
-      openAvatarPickerModal(this, this.settings.avatarId, (chosenId, texKey) => {
-        this.settings.avatarId = chosenId;
-        StorageService.save(this.progression, this.meta, this.settings, this.energy);
-        if (avImg && this.textures.exists(texKey)) {
-          avImg.setTexture(texKey).setDisplaySize(36, 36);
-        }
-        this.soundMgr.playCollect();
-      });
+      this.scene.start('HomeScene');
     });
 
     // Spacious top stats bar (right)
-    g.fillStyle(0x161f30, 1);
-    g.fillRoundedRect(88, 14 + safeTop, 612, 48, 24);
-    g.lineStyle(1.5, 0x2b3e5e, 1);
-    g.strokeRoundedRect(88, 14 + safeTop, 612, 48, 24);
-    this.add.text(394, 38 + safeTop, `⚡ ${this.energy.lives}      🪙 ${this.meta.coins.toLocaleString('en-US')}      ⭐ ${this.meta.stars}`, {
+    g.fillStyle(0xfffdf8, 1);
+    g.fillRoundedRect(106, 14 + safeTop, 594, 48, 24);
+    g.lineStyle(1.5, 0xe5d4be, 1);
+    g.strokeRoundedRect(106, 14 + safeTop, 594, 48, 24);
+    this.add.text(403, 38 + safeTop, `⚡ ${this.energy.lives}      🪙 ${this.meta.coins.toLocaleString('en-US')}      ⭐ ${this.meta.stars}`, {
       fontFamily: 'sans-serif',
       fontSize: '18px',
       fontStyle: 'bold',
-      color: '#ffd166'
+      color: '#8b5a3c'
     }).setOrigin(0.5);
 
     this.add.text(360, 88 + safeTop, 'LEVEL PROGRESSION MAP (Drag to scroll)', {
       fontFamily: 'sans-serif',
       fontSize: '14px',
       fontStyle: 'bold',
-      color: '#00f5d4'
+      color: '#c86d2d'
     }).setOrigin(0.5);
   }
 
   private buildStagePreviewBar() {
-    const previewTop = this.layout.footerY - 112;
+    const previewTop = this.layout.height - this.layout.safeBottom - 122;
     const g = this.add.graphics();
-    g.fillStyle(0x151e2e, 0.96);
+    g.fillStyle(0x8c7051, 0.14);
+    g.fillRoundedRect(20, previewTop + 4, 680, 98, 22);
+    g.fillStyle(0xfffdf8, 0.98);
     g.fillRoundedRect(20, previewTop, 680, 98, 22);
-    g.lineStyle(1.5, 0x2a3854, 1);
+    g.lineStyle(1.5, 0xe5d4be, 1);
     g.strokeRoundedRect(20, previewTop, 680, 98, 22);
 
     const outfit = this.meta.getTheme().id === 'christmas' ? 'winter' : 'default';
@@ -384,24 +380,26 @@ export class MapScene extends Phaser.Scene {
       fontFamily: 'sans-serif',
       fontSize: '25px',
       fontStyle: 'bold',
-      color: '#ffffff'
+      color: '#5c3a21'
     }).setOrigin(0, 0.5);
 
     this.stageSubTxt = this.add.text(104, previewTop + 66, '', {
       fontFamily: 'sans-serif',
       fontSize: '17px',
-      color: '#a8dadc'
+      color: '#8c6244'
     }).setOrigin(0, 0.5);
 
     const playBtn = this.add.container(586, previewTop + 49);
     const pBg = this.add.graphics();
-    pBg.fillStyle(0x00e5be, 1);
-    pBg.fillRoundedRect(-94, -32, 188, 64, 18);
-    const pTxt = this.add.text(0, 0, '▶  PLAY', {
+    pBg.fillStyle(0x15803d, 1);
+    pBg.fillRoundedRect(-94, -30, 188, 64, 18);
+    pBg.fillStyle(0x22c55e, 1);
+    pBg.fillRoundedRect(-94, -33, 188, 60, 18);
+    const pTxt = this.add.text(0, -1, '▶  PLAY', {
       fontFamily: 'sans-serif',
       fontSize: '23px',
       fontStyle: 'bold',
-      color: '#062620'
+      color: '#ffffff'
     }).setOrigin(0.5);
     playBtn.add([pBg, pTxt]);
     playBtn.setSize(188, 64).setInteractive({ useHandCursor: true });
@@ -425,13 +423,5 @@ export class MapScene extends Phaser.Scene {
     );
   }
 
-  private buildBottomNav() {
-    renderSharedBottomNav(this, 'map', this.soundMgr, {
-      shop: () => this.scene.start('HomeScene', { openTab: 'shop' }),
-      events: () => this.scene.start('HomeScene', { openTab: 'events' }),
-      play: () => this.scene.start('HomeScene'),
-      map: () => {},
-      settings: () => this.scene.start('HomeScene', { openTab: 'settings' })
-    });
-  }
+
 }
