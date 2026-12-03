@@ -45,28 +45,28 @@ export function getAvailableThemes(now: Date = new Date()): ThemeDefinition[] {
 export const THEMES: ThemeDefinition[] = [
   {
     id: 'classic_glass',
-    name: 'Bamboo Forest',
+    name: 'Warm Cream Pastel',
     cost: 0,
     unlocked: true,
-    bg: '#162621',
-    hudBg: 0x0f1c18,
-    modalBg: 0x15231e,
-    accent: 0x74c69d,
-    tubeGlass: 0xd8f3dc,
-    tubeGlassAlpha: 0.1,
-    tubeBorder: 0x74c69d,
-    tubeBorderAlpha: 0.75,
-    tubeStyle: 'bamboo',
+    bg: '#efe6d8',
+    hudBg: 0xfffdf8,
+    modalBg: 0xfffaf2,
+    accent: 0xd97736,
+    tubeGlass: 0xffffff,
+    tubeGlassAlpha: 0.44,
+    tubeBorder: 0xcab8a2,
+    tubeBorderAlpha: 0.9,
+    tubeStyle: 'glass',
     ballColors: [
-      '#e63946', // 0: Red
-      '#457b9d', // 1: Steel Blue
-      '#2a9d8f', // 2: Teal
-      '#e76f51', // 3: Orange
-      '#e9c46a', // 4: Gold
-      '#a8dadc', // 5: Light Cyan
-      '#9b5de5', // 6: Purple
-      '#00bbf9', // 7: Vivid Sky
-      '#00f5d4'  // 8: Mint
+      '#e84a5f', // 0: Coral Red
+      '#3b8df2', // 1: Sky Cobalt Blue
+      '#38b593', // 2: Mint Teal
+      '#f27d24', // 3: Tangerine Orange
+      '#f2c94c', // 4: Butter Gold
+      '#f46d8a', // 5: Sakura Pink
+      '#7a49d8', // 6: Royal Violet
+      '#d44bb8', // 7: Berry Magenta
+      '#52b788'  // 8: Fresh Leaf Green
     ]
   },
   {
@@ -99,24 +99,24 @@ export const THEMES: ThemeDefinition[] = [
     name: 'Pastel Candy',
     cost: 100,
     unlocked: false,
-    bg: '#2b213a',
-    hudBg: 0x1e162a,
-    modalBg: 0x261d34,
-    accent: 0xffc8dd,
-    tubeGlass: 0xffc8dd,
-    tubeGlassAlpha: 0.12,
-    tubeBorder: 0xffc8dd,
-    tubeBorderAlpha: 0.5,
+    bg: '#f5ebf2',
+    hudBg: 0xfffafd,
+    modalBg: 0xfff5fa,
+    accent: 0xd96b98,
+    tubeGlass: 0xffffff,
+    tubeGlassAlpha: 0.46,
+    tubeBorder: 0xdfb8cb,
+    tubeBorderAlpha: 0.85,
     ballColors: [
-      '#ff9aa2', // 0
-      '#ffb7b2', // 1
-      '#ffdac1', // 2
-      '#e2f0cb', // 3
-      '#b5ead7', // 4
-      '#c7ceea', // 5
-      '#f3c4fb', // 6
-      '#d0f4de', // 7
-      '#fcf6bd'  // 8
+      '#ff7b89', // 0
+      '#f28f52', // 1
+      '#46b89c', // 2
+      '#5b9cf5', // 3
+      '#f4c95d', // 4
+      '#9b72e6', // 5
+      '#e56bc0', // 6
+      '#6bc5d2', // 7
+      '#7bc96f'  // 8
     ]
   },
   {
@@ -130,24 +130,24 @@ export const THEMES: ThemeDefinition[] = [
       start: '2026-11-25',
       end: '2027-01-05'
     },
-    bg: '#102520',
-    hudBg: 0x091714,
-    modalBg: 0x132b24,
-    accent: 0xffd166,
+    bg: '#ebe4d8',
+    hudBg: 0xfffdf8,
+    modalBg: 0xfffaf2,
+    accent: 0xd97736,
     tubeGlass: 0xffffff,
-    tubeGlassAlpha: 0.1,
-    tubeBorder: 0xffe6aa,
-    tubeBorderAlpha: 0.55,
+    tubeGlassAlpha: 0.42,
+    tubeBorder: 0xcab8a2,
+    tubeBorderAlpha: 0.85,
     ballColors: [
-      '#e63946', // 0: Candy Cane Heart (Red)
-      '#2b59c3', // 1: Blue Gift Box
-      '#1b8a3a', // 2: Green Ornament
-      '#f48c06', // 3: Gingerbread Man (Orange)
-      '#ffd100', // 4: Gold Snowflake Coin
-      '#7b2cbf', // 5: Purple Stocking
-      '#00b4d8', // 6: Ice Holly Leaves (Cyan)
-      '#ff70a6', // 7: Pink Lollipop
-      '#2ec4b6'  // 8: Mint Candy
+      '#e84a5f', // 0: Candy Cane Heart (Red)
+      '#3b8df2', // 1: Blue Gift Box
+      '#38b593', // 2: Green Ornament
+      '#f27d24', // 3: Gingerbread Man (Orange)
+      '#f2c94c', // 4: Gold Snowflake Coin
+      '#7a49d8', // 5: Purple Stocking
+      '#56b4e9', // 6: Ice Holly Leaves (Cyan)
+      '#f46d8a', // 7: Pink Lollipop
+      '#52b788'  // 8: Mint Candy
     ]
   }
 ];

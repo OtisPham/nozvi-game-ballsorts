@@ -19,7 +19,7 @@ function drawGlassTube(
   const botY = h / 2;
 
   // Soft 2.5D drop shadow
-  g.fillStyle(0x000000, 0.28);
+  g.fillStyle(0x8c765c, 0.16);
   g.fillRoundedRect(-r + 4, topY + 6, w, h, { tl: 4, tr: 4, bl: r, br: r });
 
   // Main glass body
@@ -27,7 +27,7 @@ function drawGlassTube(
   g.fillRoundedRect(-r, topY, w, h, { tl: 4, tr: 4, bl: r, br: r });
 
   // Subtle right-side cylindrical cel-shade
-  g.fillStyle(0x0a1324, 0.22);
+  g.fillStyle(0xc8b8a6, 0.2);
   g.fillRoundedRect(r - Math.max(8, w * 0.22), topY + 6, Math.max(8, w * 0.22), h - r * 0.4, {
     tl: 0,
     tr: 4,

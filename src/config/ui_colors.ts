@@ -3,34 +3,44 @@
 
 export const CORE_UI_COLORS = {
   // Text
-  textPrimary: '#ffffff',
-  textSecondary: '#dbe4f0',
-  textMuted: '#888888',
+  textPrimary: '#5c3a21',
+  textSecondary: '#8c6244',
+  textMuted: '#a68b76',
 
   // Semantic / Status
-  success: 0x00f5d4,
-  successHex: '#00f5d4',
-  gold: 0xffd166,
-  goldHex: '#ffd166',
-  info: 0x00bbf9,
-  infoHex: '#00bbf9',
-  warning: 0xff5400,
-  warningHex: '#ff5400',
-  danger: 0xe63946,
-  dangerHex: '#e63946',
+  success: 0x16a34a,
+  successHex: '#16a34a',
+  gold: 0xf59e0b,
+  goldHex: '#f59e0b',
+  info: 0x3b8df2,
+  infoHex: '#3b8df2',
+  warning: 0xf27d24,
+  warningHex: '#f27d24',
+  danger: 0xe85d3f,
+  dangerHex: '#e85d3f',
 
-  // Functional Action Buttons (Undo, Hint, +Tube)
-  btnUndoBg: 0x212529,
-  btnHintBg: 0x0077b6,
-  btnHintBorder: 0x00b4d8,
-  btnExtraTubeBg: 0x2b9348,
-  btnExtraTubeBorder: 0x55a630,
+  // Functional Action Buttons (Undo, Hint, +Tube) - Warm Cream & Green Badge style
+  btnUndoBg: 0xfffdf8,
+  btnHintBg: 0xfffdf8,
+  btnHintBorder: 0xe8d8c3,
+  btnExtraTubeBg: 0xfffdf8,
+  btnExtraTubeBorder: 0xe8d8c3,
 
   // Overlays & Cards
-  backdropAlpha: 0.8,
-  cardBg: 0x222938,
-  lockBadgeBg: 0x1b202c
+  backdropAlpha: 0.72,
+  cardBg: 0xfffaf2,
+  lockBadgeBg: 0xf3e8d8
 } as const;
+
+export function isLightHex(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  // Relative luminance check
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 150;
+}
 
 // Tube visual skin variants (add new event styles here without touching gameplay)
 export type TubeStyle = 'glass' | 'chimney' | 'bamboo';

@@ -40,7 +40,8 @@ export class HomeScene extends Phaser.Scene {
     this.quests = data.quests;
     this.soundMgr = new SoundManager(this.settings.soundEnabled);
 
-    this.cameras.main.setBackgroundColor(0x0c111d);
+    this.cameras.main.setBackgroundColor(0x7ec4f8);
+    this.buildSkyBackdrop(this.scale.height);
     this.spawnSnowfallIfThemeActive();
 
     const layout = getScreenLayout(this);
@@ -146,13 +147,68 @@ export class HomeScene extends Phaser.Scene {
     this.scene.start('GameScene', dailyDate ? { level, dailyDate } : { level });
   }
 
+  private buildSkyBackdrop(height: number) {
+    const g = this.add.graphics().setDepth(-5);
+    const stops = [
+      { y: 0, h: Math.round(height * 0.25), col: 0x529ae8 },
+      { y: Math.round(height * 0.2), h: Math.round(height * 0.3), col: 0x7bc2f7 },
+      { y: Math.round(height * 0.45), h: Math.round(height * 0.32), col: 0xbde2fc },
+      { y: Math.round(height * 0.72), h: Math.round(height * 0.32), col: 0xf3e7d6 }
+    ];
+    stops.forEach(s => {
+      g.fillStyle(s.col, 1);
+      g.fillRect(0, s.y, 720, s.h);
+    });
+
+    // Soft blended sky bands for smooth transition
+    const bands = 24;
+    const cTop = Phaser.Display.Color.ValueToColor(0x4d94e6);
+    const cMid = Phaser.Display.Color.ValueToColor(0xa6dafc);
+    const cBot = Phaser.Display.Color.ValueToColor(0xf4e8d7);
+    for (let i = 0; i < bands; i++) {
+      const t = i / (bands - 1);
+      const colObj = t < 0.55
+        ? Phaser.Display.Color.Interpolate.ColorWithColor(cTop, cMid, 100, (t / 0.55) * 100)
+        : Phaser.Display.Color.Interpolate.ColorWithColor(cMid, cBot, 100, ((t - 0.55) / 0.45) * 100);
+      const hex = Phaser.Display.Color.GetColor(colObj.r, colObj.g, colObj.b);
+      const by = Math.floor((i * height) / bands);
+      const bh = Math.ceil(height / bands) + 2;
+      g.fillStyle(hex, 1);
+      g.fillRect(0, by, 720, bh);
+    }
+
+    // Soft sunlit halo & fluffy pastel clouds
+    g.fillStyle(0xfff9eb, 0.35);
+    g.fillCircle(590, 195, 110);
+    g.fillStyle(0xffffff, 0.45);
+    g.fillCircle(590, 195, 62);
+
+    const drawCloud = (cx: number, cy: number, s: number, alpha: number) => {
+      g.fillStyle(0xffffff, alpha);
+      g.fillCircle(cx, cy, 34 * s);
+      g.fillCircle(cx - 32 * s, cy + 8 * s, 26 * s);
+      g.fillCircle(cx + 34 * s, cy + 8 * s, 28 * s);
+      g.fillRoundedRect(cx - 48 * s, cy + 4 * s, 96 * s, 26 * s, 13 * s);
+    };
+    drawCloud(130, 210, 1.05, 0.72);
+    drawCloud(560, 290, 0.85, 0.65);
+    drawCloud(170, 560, 0.75, 0.48);
+    drawCloud(585, 650, 0.9, 0.52);
+
+    // Subtle warm hill silhouette near bottom
+    g.fillStyle(0xeadbc8, 0.65);
+    g.fillEllipse(180, height - 120, 540, 220);
+    g.fillStyle(0xe5d3bc, 0.72);
+    g.fillEllipse(560, height - 105, 560, 230);
+  }
+
   private buildTopBar(safeTop: number = 0) {
     const g = this.add.graphics();
 
     // Compact Circular Avatar Icon (left, no long name text)
-    g.fillStyle(0x161f30, 0.98);
+    g.fillStyle(0xfffdf8, 0.98);
     g.fillCircle(56, 56 + safeTop, 32);
-    g.lineStyle(2.5, 0x00f5d4, 1);
+    g.lineStyle(2.5, 0xe5d4be, 1);
     g.strokeCircle(56, 56 + safeTop, 32);
     const avKey = resolveAvatarTexture(this, this.settings.avatarId);
     let avImg: Phaser.GameObjects.Image | null = null;
@@ -190,49 +246,49 @@ export class HomeScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     // Lives / Energy Pill
-    g.fillStyle(0x161f30, 0.95);
+    g.fillStyle(0xfffdf8, 0.96);
     g.fillRoundedRect(104, 27 + safeTop, 154, 58, 29);
-    g.lineStyle(1.5, 0x2a3854, 1);
+    g.lineStyle(1.5, 0xe5d4be, 1);
     g.strokeRoundedRect(104, 27 + safeTop, 154, 58, 29);
     this.energyText = this.add.text(181, 56 + safeTop, '⚡ 5', {
       fontFamily: 'sans-serif',
       fontSize: '22px',
       fontStyle: 'bold',
-      color: '#00f5d4'
+      color: '#16a34a'
     }).setOrigin(0.5);
     this.refreshEnergyLabel();
 
     // Coins Pill
-    g.fillStyle(0x161f30, 0.95);
+    g.fillStyle(0xfffdf8, 0.96);
     g.fillRoundedRect(272, 27 + safeTop, 214, 58, 29);
-    g.lineStyle(1.5, 0x2a3854, 1);
+    g.lineStyle(1.5, 0xe5d4be, 1);
     g.strokeRoundedRect(272, 27 + safeTop, 214, 58, 29);
     this.add.text(304, 56 + safeTop, '🪙', { fontSize: '25px' }).setOrigin(0.5);
     this.coinsText = this.add.text(376, 56 + safeTop, this.meta.coins.toLocaleString('en-US'), {
       fontFamily: 'sans-serif',
       fontSize: '23px',
       fontStyle: 'bold',
-      color: '#ffffff'
+      color: '#8b5a3c'
     }).setOrigin(0.5);
-    g.fillStyle(0x00e5be, 1);
+    g.fillStyle(0x22c55e, 1);
     g.fillCircle(460, 56 + safeTop, 17);
-    this.add.text(460, 55 + safeTop, '+', { fontSize: '22px', fontStyle: 'bold', color: '#072a23' }).setOrigin(0.5);
+    this.add.text(460, 55 + safeTop, '+', { fontSize: '22px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5);
 
     // Stars Pill
-    g.fillStyle(0x161f30, 0.95);
+    g.fillStyle(0xfffdf8, 0.96);
     g.fillRoundedRect(500, 27 + safeTop, 202, 58, 29);
-    g.lineStyle(1.5, 0x2a3854, 1);
+    g.lineStyle(1.5, 0xe5d4be, 1);
     g.strokeRoundedRect(500, 27 + safeTop, 202, 58, 29);
     this.add.text(532, 56 + safeTop, '⭐', { fontSize: '25px' }).setOrigin(0.5);
     this.starsText = this.add.text(598, 56 + safeTop, `${this.meta.stars}`, {
       fontFamily: 'sans-serif',
       fontSize: '23px',
       fontStyle: 'bold',
-      color: '#ffffff'
+      color: '#8b5a3c'
     }).setOrigin(0.5);
-    g.fillStyle(0x00e5be, 1);
+    g.fillStyle(0x22c55e, 1);
     g.fillCircle(674, 56 + safeTop, 17);
-    this.add.text(674, 55 + safeTop, '+', { fontSize: '22px', fontStyle: 'bold', color: '#072a23' }).setOrigin(0.5);
+    this.add.text(674, 55 + safeTop, '+', { fontSize: '22px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5);
   }
 
   private buildTitle(yOffset: number = 0) {
@@ -240,15 +296,23 @@ export class HomeScene extends Phaser.Scene {
       fontFamily: 'sans-serif',
       fontSize: '56px',
       fontStyle: 'bold',
-      color: '#3ef2dc'
+      color: '#ffffff',
+      stroke: '#2c5d9e',
+      strokeThickness: 8
     }).setOrigin(0.5);
 
-    const questCont = this.add.container(360, 200 + yOffset);
+    const questCont = this.add.container(360, 204 + yOffset);
+    const qBg = this.add.graphics();
+    qBg.fillStyle(0xfffdf8, 0.94);
+    qBg.fillRoundedRect(-124, -18, 248, 36, 18);
+    qBg.lineStyle(1.5, 0xe5d4be, 1);
+    qBg.strokeRoundedRect(-124, -18, 248, 36, 18);
+    questCont.add(qBg);
     const qLabel = this.add.text(0, 0, '★  DAILY QUESTS  ★', {
       fontFamily: 'sans-serif',
-      fontSize: '18px',
+      fontSize: '17px',
       fontStyle: 'bold',
-      color: '#ffd166'
+      color: '#c86d2d'
     }).setOrigin(0.5);
     questCont.add(qLabel);
     if (this.quests && this.quests.hasClaimable()) {
@@ -373,13 +437,13 @@ export class HomeScene extends Phaser.Scene {
 
     // Minimalist spotlight behind the animated Capybara & cozy Streak Campfire
     const g = this.add.graphics();
-    g.fillStyle(0x162238, 0.78);
+    g.fillStyle(0xfffdf8, 0.72);
     g.fillCircle(360, 358 + yOffset, 134);
     if (flameTier.tier > 0) {
-      g.fillStyle(flameTier.glowInt, 0.06 + flameTier.tier * 0.025);
+      g.fillStyle(flameTier.glowInt, 0.08 + flameTier.tier * 0.025);
       g.fillCircle(360, 358 + yOffset, 130);
     }
-    g.lineStyle(flameTier.tier > 0 ? 2 : 1.5, flameTier.tier > 0 ? flameTier.colorInt : 0x2b3e5e, flameTier.tier > 0 ? 0.55 : 0.65);
+    g.lineStyle(flameTier.tier > 0 ? 2.5 : 2, flameTier.tier > 0 ? flameTier.colorInt : 0xe5d4be, 0.85);
     g.strokeCircle(360, 358 + yOffset, 134);
 
     let cozyBubble: Phaser.GameObjects.Container | null = null;
@@ -413,18 +477,18 @@ export class HomeScene extends Phaser.Scene {
         fontFamily: 'sans-serif',
         fontSize: '15px',
         fontStyle: 'bold',
-        color: '#fef3c7'
+        color: '#5c3a21'
       }).setOrigin(0.5);
       const subHint = this.add.text(0, 16, 'Chạm lửa lần nữa để xem 5 cấp', {
         fontFamily: 'sans-serif',
         fontSize: '11px',
-        color: '#94a3b8'
+        color: '#8c6244'
       }).setOrigin(0.5);
       const bw = Math.max(bTxt.width, subHint.width) + 28;
       const bBg = this.add.graphics();
-      bBg.fillStyle(0x0f172a, 0.94);
+      bBg.fillStyle(0xfffdf8, 0.97);
       bBg.fillRoundedRect(-bw / 2, -24, bw, 52, 16);
-      bBg.lineStyle(1.5, flameTier.tier > 0 ? flameTier.colorInt : 0x475569, 0.9);
+      bBg.lineStyle(1.5, flameTier.tier > 0 ? flameTier.colorInt : 0xe5d4be, 0.95);
       bBg.strokeRoundedRect(-bw / 2, -24, bw, 52, 16);
       bCont.add([bBg, bTxt, subHint]);
       bCont.setScale(0.7).setAlpha(0);
@@ -502,19 +566,19 @@ export class HomeScene extends Phaser.Scene {
       return pTxt;
     };
 
-    this.tokenCountTxt = makePill(186, `🎁 ${activeTokenStr()}`, 0x161f30, 0x334155, '#ffd166', () => {
+    this.tokenCountTxt = makePill(186, `🎁 ${activeTokenStr()}`, 0xfffdf8, 0xe5d4be, '#c86d2d', () => {
       this.soundMgr.playSelect();
       this.showGiftShopModal();
     });
 
-    makePill(360, '🎡 Spin', 0xf6d365, 0xfde68a, '#3b2606', () => {
+    makePill(360, '🎡 Spin', 0xfcd34d, 0xf59e0b, '#5c3a21', () => {
       this.soundMgr.playSelect();
       this.showDailySpinModal(() => {
         this.tokenCountTxt?.setText(`🎁 ${activeTokenStr()}`);
       });
     });
 
-    makePill(534, '🎨 Skins', 0x161f30, 0x334155, '#e2e8f0', () => {
+    makePill(534, '🎨 Skins', 0xfffdf8, 0xe5d4be, '#6e472b', () => {
       this.soundMgr.playSelect();
       this.showSkinSelectorModal();
     });
@@ -626,9 +690,9 @@ export class HomeScene extends Phaser.Scene {
     // 1. Primary Hero Play Button (centered, bold & clean)
     const playBtn = this.add.container(360, 636 + yOffset);
     const pBg = this.add.graphics();
-    pBg.fillStyle(0x009e82, 1);
+    pBg.fillStyle(0x15803d, 1);
     pBg.fillRoundedRect(-280, -44, 560, 92, 24);
-    pBg.fillStyle(0x1cf2c9, 1);
+    pBg.fillStyle(0x22c55e, 1);
     pBg.fillRoundedRect(-280, -48, 560, 86, 24);
     playBtn.add(pBg);
 
@@ -636,13 +700,13 @@ export class HomeScene extends Phaser.Scene {
       fontFamily: 'sans-serif',
       fontSize: '28px',
       fontStyle: 'bold',
-      color: '#062620'
+      color: '#ffffff'
     }).setOrigin(0.5);
     const playSub = this.add.text(0, 18, `Difficulty: ${diffStr}`, {
       fontFamily: 'sans-serif',
       fontSize: '15px',
       fontStyle: 'bold',
-      color: '#0a4a3f'
+      color: '#dcfce7'
     }).setOrigin(0.5);
 
     playBtn.add([playTitle, playSub]);
@@ -658,17 +722,15 @@ export class HomeScene extends Phaser.Scene {
 
     const dailyBtn = this.add.container(360, 746 + yOffset);
     const dBg = this.add.graphics();
-    dBg.fillStyle(dailyDone ? 0x1e293b : 0xf6d365, 1);
+    dBg.fillStyle(dailyDone ? 0xfffdf8 : 0xfcd34d, 1);
     dBg.fillRoundedRect(-280, -31, 560, 62, 18);
-    if (dailyDone) {
-      dBg.lineStyle(1.5, 0x334155, 1);
-      dBg.strokeRoundedRect(-280, -31, 560, 62, 18);
-    }
+    dBg.lineStyle(1.5, dailyDone ? 0xe5d4be : 0xf59e0b, 1);
+    dBg.strokeRoundedRect(-280, -31, 560, 62, 18);
     const dailyTxt = this.add.text(0, 0, dailyDone ? '📅 DAILY CHALLENGE  ✅' : '📅 DAILY CHALLENGE (+50 🪙)', {
       fontFamily: 'sans-serif',
       fontSize: '18px',
       fontStyle: 'bold',
-      color: dailyDone ? '#00f5d4' : '#3b2606'
+      color: dailyDone ? '#16a34a' : '#5c3a21'
     }).setOrigin(0.5);
     dailyBtn.add([dBg, dailyTxt]);
     dailyBtn.setSize(560, 62).setInteractive({ useHandCursor: true });

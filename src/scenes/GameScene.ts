@@ -9,7 +9,7 @@ import { StorageService, GameSettings } from '../core/storage';
 import { ProgressionState } from '../core/progression';
 import { MetaState, getAvailableThemes } from '../core/meta';
 import { SoundManager } from '../audio/sound';
-import { CORE_UI_COLORS } from '../config/ui_colors';
+import { CORE_UI_COLORS, isLightHex } from '../config/ui_colors';
 import { EnergyState, MAX_LIVES, REGEN_MINUTES } from '../core/energy';
 import { DailyQuestState } from '../core/quests';
 import { AnalyticsService } from '../core/analytics';
@@ -378,11 +378,13 @@ export class GameScene extends Phaser.Scene {
     const hex = parseInt(theme.bg.replace('#', ''), 16);
     this.cameras.main.setBackgroundColor(hex);
     if (this.hudBarBg) {
+      const { safeTop } = getScreenLayout(this);
+      const isLight = isLightHex(theme.bg);
       this.hudBarBg.clear();
-      this.hudBarBg.fillStyle(theme.hudBg, 0.74);
-      this.hudBarBg.fillRoundedRect(14, 14, 692, 70, 18);
-      this.hudBarBg.lineStyle(1.5, theme.accent, 0.28);
-      this.hudBarBg.strokeRoundedRect(14, 14, 692, 70, 18);
+      this.hudBarBg.fillStyle(theme.hudBg, isLight ? 0.96 : 0.74);
+      this.hudBarBg.fillRoundedRect(14, 14 + safeTop, 692, 70, 18);
+      this.hudBarBg.lineStyle(1.5, isLight ? 0xe5d4be : theme.accent, isLight ? 0.95 : 0.28);
+      this.hudBarBg.strokeRoundedRect(14, 14 + safeTop, 692, 70, 18);
     }
     this.updateSeasonalDecor(theme.id);
   }
@@ -1404,10 +1406,11 @@ export class GameScene extends Phaser.Scene {
     const { safeTop } = getScreenLayout(this);
 
     const theme = this.meta.getTheme();
+    const isLight = isLightHex(theme.bg);
     this.hudBarBg = this.add.graphics();
-    this.hudBarBg.fillStyle(theme.hudBg, 0.74);
+    this.hudBarBg.fillStyle(theme.hudBg, isLight ? 0.96 : 0.74);
     this.hudBarBg.fillRoundedRect(14, 14 + safeTop, 692, 70, 18);
-    this.hudBarBg.lineStyle(1.5, theme.accent, 0.28);
+    this.hudBarBg.lineStyle(1.5, isLight ? 0xe5d4be : theme.accent, isLight ? 0.95 : 0.28);
     this.hudBarBg.strokeRoundedRect(14, 14 + safeTop, 692, 70, 18);
     this.hudContainer.add(this.hudBarBg);
 
@@ -1415,7 +1418,7 @@ export class GameScene extends Phaser.Scene {
       fontFamily: 'sans-serif',
       fontSize: '25px',
       fontStyle: 'bold',
-      color: '#ffffff'
+      color: isLight ? '#c86d2d' : '#ffffff'
     }).setInteractive({ useHandCursor: false });
     this.levelText.on('pointerdown', () => {
       const now = Date.now();
@@ -1448,7 +1451,7 @@ export class GameScene extends Phaser.Scene {
       fontFamily: 'sans-serif',
       fontSize: '23px',
       fontStyle: 'bold',
-      color: '#00f5d4'
+      color: isLight ? '#6e472b' : '#00f5d4'
     }).setOrigin(0.5);
     this.hudContainer.add(this.progressText);
 
@@ -1462,7 +1465,7 @@ export class GameScene extends Phaser.Scene {
     this.debugHudBtn = dbgBtn;
 
     const retryHudBtn = this.add.container(598, 49 + safeTop);
-    const retryIc = this.add.text(0, 0, '↺', { fontSize: '30px', fontStyle: 'bold', color: '#e2e8f0' }).setOrigin(0.5);
+    const retryIc = this.add.text(0, 0, '↺', { fontSize: '30px', fontStyle: 'bold', color: isLight ? '#6e472b' : '#e2e8f0' }).setOrigin(0.5);
     retryHudBtn.add(retryIc);
     retryHudBtn.setSize(48, 56).setInteractive({ useHandCursor: true });
     retryHudBtn.on('pointerdown', () => this.handleQuickRetry());
@@ -1581,20 +1584,24 @@ export class GameScene extends Phaser.Scene {
     ): { container: Phaser.GameObjects.Container; badgeText: Phaser.GameObjects.Text } => {
       const cont = this.add.container(x, actionY).setDepth(20);
       const bg = this.add.graphics();
-      bg.fillStyle(fillColor, 0.72);
-      bg.fillRoundedRect(-halfW, -halfH, btnW, btnH, 12);
-      bg.lineStyle(1, borderColor, borderAlpha * 0.55);
-      bg.strokeRoundedRect(-halfW, -halfH, btnW, btnH, 12);
+      bg.fillStyle(0x8c7051, 0.14);
+      bg.fillRoundedRect(-halfW, -halfH + 3, btnW, btnH, 14);
+      bg.fillStyle(fillColor, 0.96);
+      bg.fillRoundedRect(-halfW, -halfH, btnW, btnH, 14);
+      bg.lineStyle(1.5, borderColor, borderAlpha);
+      bg.strokeRoundedRect(-halfW, -halfH, btnW, btnH, 14);
 
       const iconTxt = this.add.text(-12, 0, icon, {
         fontFamily: 'sans-serif',
-        fontSize: '20px'
+        fontSize: '20px',
+        fontStyle: 'bold',
+        color: '#2d6a4f'
       }).setOrigin(0.5);
 
       const badgeBg = this.add.graphics();
       badgeBg.fillStyle(badgeBgColor, 1);
       badgeBg.fillCircle(18, 0, 11);
-      badgeBg.lineStyle(1, 0x0f172a, 0.9);
+      badgeBg.lineStyle(1.5, 0xffffff, 0.95);
       badgeBg.strokeCircle(18, 0, 11);
 
       const badgeText = this.add.text(18, 0, '0', {
@@ -1610,17 +1617,17 @@ export class GameScene extends Phaser.Scene {
       return { container: cont, badgeText };
     };
 
-    const undoBtn = createActionBtn(186, '↩', 'Undo', CORE_UI_COLORS.btnUndoBg, 0xffffff, 0.3, 0x475569, () => this.handleUndo());
+    const undoBtn = createActionBtn(186, '↩', 'Undo', CORE_UI_COLORS.btnUndoBg, 0xe8d8c3, 0.95, 0x16a34a, () => this.handleUndo());
     this.undoBtnText = undoBtn.badgeText;
 
-    const hintBtn = createActionBtn(302, '💡', 'Hint', CORE_UI_COLORS.btnHintBg, CORE_UI_COLORS.btnHintBorder, 0.85, 0x0284c7, () => this.handleHint());
+    const hintBtn = createActionBtn(302, '💡', 'Hint', CORE_UI_COLORS.btnHintBg, CORE_UI_COLORS.btnHintBorder, 0.95, 0x16a34a, () => this.handleHint());
     this.hintBtnText = hintBtn.badgeText;
 
-    const tubeBtn = createActionBtn(418, '🧪', 'Tube', CORE_UI_COLORS.btnExtraTubeBg, CORE_UI_COLORS.btnExtraTubeBorder, 0.85, 0x16a34a, () => this.handleExtraTube());
+    const tubeBtn = createActionBtn(418, '🧪', 'Tube', CORE_UI_COLORS.btnExtraTubeBg, CORE_UI_COLORS.btnExtraTubeBorder, 0.95, 0x16a34a, () => this.handleExtraTube());
     this.extraTubeBtn = tubeBtn.container;
     this.extraTubeBtnText = tubeBtn.badgeText;
 
-    const shuffleBtn = createActionBtn(534, '🔀', 'Shuffle', 0x6d28d9, 0xa78bfa, 0.85, 0x7c3aed, () => this.handleShuffle());
+    const shuffleBtn = createActionBtn(534, '🔀', 'Shuffle', 0xfffdf8, 0xe8d8c3, 0.95, 0x16a34a, () => this.handleShuffle());
     this.shuffleBtnText = shuffleBtn.badgeText;
   }
 

@@ -93,9 +93,11 @@ export function buildBottomNav(
   const barY = layout.footerY;
 
   const g = scene.add.graphics().setDepth(30);
-  g.fillStyle(0x0f1624, 0.97);
+  g.fillStyle(0x7c5a3c, 0.14);
+  g.fillRoundedRect(barX, barY + 5, FOOTER_WIDTH, FOOTER_HEIGHT, 28);
+  g.fillStyle(0xfffdf8, 0.97);
   g.fillRoundedRect(barX, barY, FOOTER_WIDTH, FOOTER_HEIGHT, 28);
-  g.lineStyle(1.5, 0x25324d, 0.95);
+  g.lineStyle(1.5, 0xe5d4be, 0.95);
   g.strokeRoundedRect(barX, barY, FOOTER_WIDTH, FOOTER_HEIGHT, 28);
 
   const slotW = FOOTER_WIDTH / 5;
@@ -112,9 +114,9 @@ export function buildBottomNav(
     const tc = scene.add.container(t.x, layout.footerCenterY).setDepth(31);
     if (isAct) {
       const actBg = scene.add.graphics();
-      actBg.fillStyle(0x1c283d, 1);
+      actBg.fillStyle(0xf8ebd9, 1);
       actBg.fillRoundedRect(-61, -54, 122, 108, 22);
-      actBg.fillStyle(0x00e5be, 1);
+      actBg.fillStyle(0x22c55e, 1);
       actBg.fillCircle(0, -17, 31);
       tc.add(actBg);
     }
@@ -126,7 +128,7 @@ export function buildBottomNav(
       fontFamily: 'sans-serif',
       fontSize: '18px',
       fontStyle: 'bold',
-      color: isAct ? '#ffffff' : '#a5b4cb'
+      color: isAct ? '#5c3a21' : '#9a7b62'
     }).setOrigin(0.5);
 
     tc.add([ic, lb]);

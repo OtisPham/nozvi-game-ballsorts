@@ -36,7 +36,7 @@ export class MapScene extends Phaser.Scene {
     this.soundMgr = new SoundManager(this.settings.soundEnabled);
 
     this.selectedStage = this.progression.current_level;
-    this.cameras.main.setBackgroundColor(0x0b111c);
+    this.cameras.main.setBackgroundColor(0xefe6d8);
     this.layout = getScreenLayout(this);
 
     this.buildScrollableMap();
