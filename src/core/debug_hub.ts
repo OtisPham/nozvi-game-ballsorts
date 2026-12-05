@@ -79,7 +79,7 @@ function startGameAt(game: Phaser.Game, data?: Record<string, unknown>) {
 function runOnGameScene(game: Phaser.Game, cmd: string, arg?: unknown) {
   const gs = game.scene.getScene('GameScene') as (Phaser.Scene & { runDebugCommand?: (c: string, a?: unknown) => void }) | null;
   if (!gs || !gs.scene.isActive()) {
-    window.alert('Tính năng này cần đang ở màn chơi (GameScene). Hãy chuyển sang GameScene trước!');
+    window.alert('This action requires GameScene to be active. Switch to GameScene first.');
     return;
   }
   gs.runDebugCommand?.(cmd, arg);
@@ -92,7 +92,7 @@ function registerBuiltInActions() {
       id: 'scene_home',
       group: 'Open scene',
       tab: 'scenes',
-      label: '🏠 HomeScene',
+      label: 'HomeScene',
       tone: 'blue',
       onClick: g => {
         getActiveScene(g)?.scene.start('HomeScene');
@@ -103,7 +103,7 @@ function registerBuiltInActions() {
       id: 'scene_map',
       group: 'Open scene',
       tab: 'scenes',
-      label: '🧭 MapScene',
+      label: 'MapScene',
       tone: 'blue',
       onClick: g => {
         getActiveScene(g)?.scene.start('MapScene');
@@ -114,7 +114,7 @@ function registerBuiltInActions() {
       id: 'scene_game',
       group: 'Open scene',
       tab: 'scenes',
-      label: '🎮 GameScene (Lv hiện tại)',
+      label: 'GameScene (Current Lv)',
       tone: 'green',
       onClick: g => {
         const saved = StorageService.load();
@@ -126,7 +126,7 @@ function registerBuiltInActions() {
       id: 'scene_daily',
       group: 'Open scene',
       tab: 'scenes',
-      label: '📅 Daily Challenge',
+      label: 'Daily Challenge',
       tone: 'purple',
       onClick: g => {
         startGameAt(g, { level: 15, dailyDate: DailyQuestState.todayKey() });
@@ -136,7 +136,7 @@ function registerBuiltInActions() {
     {
       id: 'test_splash',
       tab: 'scenes',
-      label: '✨ Preview Splash Screen (2s)',
+      label: 'Preview Splash Screen (2s)',
       tone: 'teal',
       onClick: () => {
         closeGlobalDebugModal();
@@ -154,12 +154,12 @@ function registerBuiltInActions() {
     {
       id: 'reload_app',
       tab: 'scenes',
-      label: '🔄 Reload App',
+      label: 'Reload App',
       tone: 'slate',
       onClick: () => window.location.reload()
     },
 
-    // --- TAB: FEATURES (Mọi tính năng mới đều đăng ký vào đây) ---
+    // --- TAB: FEATURES ---
     {
       id: 'feat_mascot_switch',
       group: 'Mascot',
@@ -167,10 +167,10 @@ function registerBuiltInActions() {
       label: () => {
         const m = getMascotOverride();
         return m === 'event'
-          ? '🎄 Linh vật: SỰ KIỆN (Noel)'
+          ? 'Mascot: EVENT (Winter)'
           : m === 'core'
-            ? '🐾 Linh vật: CORE CHÍNH'
-            : '🔄 Linh vật: AUTO (Theo Theme)';
+            ? 'Mascot: CORE DEFAULT'
+            : 'Mascot: AUTO (By Theme)';
       },
       tone: 'purple',
       onClick: g => {
@@ -184,7 +184,7 @@ function registerBuiltInActions() {
     {
       id: 'feat_fps',
       tab: 'features',
-      label: '📈 Bật/Tắt FPS Overlay',
+      label: 'Toggle FPS Overlay',
       tone: 'teal',
       onClick: () => {
         toggleGlobalFpsOverlay();
@@ -194,7 +194,7 @@ function registerBuiltInActions() {
       id: 'feat_capy_cheer',
       group: 'Mascot',
       tab: 'features',
-      label: '🐾 Capybara 2D Cheer',
+      label: 'Capybara 2D Cheer',
       tone: 'amber',
       onClick: g => {
         const cur = getActiveScene(g) as (Phaser.Scene & { children: Phaser.GameObjects.DisplayList }) | null;
@@ -210,7 +210,7 @@ function registerBuiltInActions() {
       id: 'feat_home_shop',
       group: 'Home panels',
       tab: 'features',
-      label: '🏪 Mở Shop (Home)',
+      label: 'Open Shop (Home)',
       tone: 'blue',
       onClick: g => {
         getActiveScene(g)?.scene.start('HomeScene', { openTab: 'shop' });
@@ -221,7 +221,7 @@ function registerBuiltInActions() {
       id: 'feat_home_events',
       group: 'Home panels',
       tab: 'features',
-      label: '🎉 Mở Events (Home)',
+      label: 'Open Events (Home)',
       tone: 'amber',
       onClick: g => {
         getActiveScene(g)?.scene.start('HomeScene', { openTab: 'events' });
@@ -232,7 +232,7 @@ function registerBuiltInActions() {
       id: 'feat_home_settings',
       group: 'Home panels',
       tab: 'features',
-      label: '⚙️ Mở Settings (Home)',
+      label: 'Open Settings (Home)',
       tone: 'slate',
       onClick: g => {
         getActiveScene(g)?.scene.start('HomeScene', { openTab: 'settings' });
@@ -243,7 +243,7 @@ function registerBuiltInActions() {
       id: 'feat_hint',
       group: 'Solver',
       tab: 'features',
-      label: '💡 Test Hint Engine',
+      label: 'Test Hint Engine',
       tone: 'blue',
       onClick: g => {
         closeGlobalDebugModal();
@@ -254,7 +254,7 @@ function registerBuiltInActions() {
       id: 'feat_autofinish',
       group: 'Solver',
       tab: 'features',
-      label: '⚡ Test Auto-Solve / Finish',
+      label: 'Test Auto-Solve / Finish',
       tone: 'green',
       onClick: g => {
         closeGlobalDebugModal();
@@ -265,7 +265,7 @@ function registerBuiltInActions() {
       id: 'feat_win_modal',
       group: 'Preview dialog',
       tab: 'features',
-      label: '🏆 Preview Win Modal',
+      label: 'Preview Win Modal',
       tone: 'green',
       onClick: g => {
         closeGlobalDebugModal();
@@ -276,7 +276,7 @@ function registerBuiltInActions() {
       id: 'feat_fail_modal',
       group: 'Preview dialog',
       tab: 'features',
-      label: '💔 Preview Fail Modal',
+      label: 'Preview Fail Modal',
       tone: 'red',
       onClick: g => {
         closeGlobalDebugModal();
@@ -287,7 +287,7 @@ function registerBuiltInActions() {
       id: 'feat_zero_lives',
       group: 'Preview dialog',
       tab: 'features',
-      label: '🪫 Test 0 Lives Modal',
+      label: 'Test 0 Lives Modal',
       tone: 'purple',
       onClick: g => {
         closeGlobalDebugModal();
@@ -299,7 +299,7 @@ function registerBuiltInActions() {
     {
       id: 'lv_checker',
       tab: 'level',
-      label: '🔍 Admin Level Checker & Quét',
+      label: 'Admin Level Checker & Scan',
       tone: 'teal',
       onClick: g => {
         closeGlobalDebugModal();
@@ -310,7 +310,7 @@ function registerBuiltInActions() {
       id: 'lv_prev10',
       group: 'Jump to level',
       tab: 'level',
-      label: '⏪ Level -10',
+      label: '<< Level -10',
       tone: 'slate',
       onClick: g => {
         const cur = StorageService.load().progression.current_level;
@@ -322,7 +322,7 @@ function registerBuiltInActions() {
       id: 'lv_prev1',
       group: 'Jump to level',
       tab: 'level',
-      label: '◀ Level -1',
+      label: '< Level -1',
       tone: 'slate',
       onClick: g => {
         const cur = StorageService.load().progression.current_level;
@@ -334,7 +334,7 @@ function registerBuiltInActions() {
       id: 'lv_next1',
       group: 'Jump to level',
       tab: 'level',
-      label: '▶ Level +1',
+      label: '> Level +1',
       tone: 'slate',
       onClick: g => {
         const cur = StorageService.load().progression.current_level;
@@ -346,7 +346,7 @@ function registerBuiltInActions() {
       id: 'lv_next10',
       group: 'Jump to level',
       tab: 'level',
-      label: '⏩ Level +10',
+      label: '>> Level +10',
       tone: 'slate',
       onClick: g => {
         const cur = StorageService.load().progression.current_level;
@@ -358,11 +358,11 @@ function registerBuiltInActions() {
       id: 'lv_goto',
       group: 'Jump to level',
       tab: 'level',
-      label: '🔢 Nhập số Level...',
+      label: 'Enter Level Number...',
       tone: 'blue',
       onClick: g => {
         const cur = StorageService.load().progression.current_level;
-        const raw = window.prompt('Nhập số Level muốn test:', String(cur));
+        const raw = window.prompt('Enter level number to test:', String(cur));
         if (!raw) return;
         const parsed = parseInt(raw.trim(), 10);
         if (Number.isFinite(parsed) && parsed >= 1) {
@@ -374,13 +374,13 @@ function registerBuiltInActions() {
     {
       id: 'lv_tier',
       tab: 'level',
-      label: '🎚️ Đổi Tier (1..5)',
+      label: 'Cycle Tier (1..5)',
       tone: 'blue',
       onClick: g => {
         const d = StorageService.load();
         d.progression.tier = (d.progression.tier % 5) + 1;
         StorageService.save(d.progression, d.meta, d.settings, d.energy, d.quests);
-        window.alert(`Đã chuyển sang Tier ${d.progression.tier}`);
+        window.alert(`Switched to Tier ${d.progression.tier}`);
         renderDebugModal();
       }
     },
@@ -388,7 +388,7 @@ function registerBuiltInActions() {
       id: 'lv_reveal',
       group: 'Board tools',
       tab: 'level',
-      label: '👁️ Lật hết bi ?',
+      label: 'Reveal Mystery (?) Balls',
       tone: 'amber',
       onClick: g => {
         closeGlobalDebugModal();
@@ -399,7 +399,7 @@ function registerBuiltInActions() {
       id: 'lv_unlock',
       group: 'Board tools',
       tab: 'level',
-      label: '🔓 Mở hết khóa',
+      label: 'Unlock All Tubes',
       tone: 'amber',
       onClick: g => {
         closeGlobalDebugModal();
@@ -410,7 +410,7 @@ function registerBuiltInActions() {
       id: 'lv_benchmark_100',
       group: 'Benchmark',
       tab: 'level',
-      label: '📊 Benchmark Lv 1..100',
+      label: 'Benchmark Lv 1..100',
       tone: 'purple',
       onClick: () => {
         runChunkedBenchmark(1, 100);
@@ -420,7 +420,7 @@ function registerBuiltInActions() {
       id: 'lv_benchmark_500',
       group: 'Benchmark',
       tab: 'level',
-      label: '🧪 Benchmark Full Lv 1..500',
+      label: 'Benchmark Full Lv 1..500',
       tone: 'purple',
       onClick: () => {
         runChunkedBenchmark(1, 500);
@@ -434,7 +434,7 @@ function registerBuiltInActions() {
       tab: 'meta',
       label: () => {
         const s = StorageService.load().meta.winStreak;
-        return `💨 Mất chuỗi (Hiện: 🔥${s})`;
+        return `Reset Streak (Current: ${s})`;
       },
       tone: 'red',
       onClick: g => setDebugWinStreak(g, 0)
@@ -446,7 +446,7 @@ function registerBuiltInActions() {
       label: () => {
         const s = StorageService.load().meta.winStreak;
         const tier = getStreakFlameTier(s);
-        return `🔥 +1 Chuỗi (Cấp ${tier.tier}: ${s})`;
+        return `+1 Streak (Tier ${tier.tier}: ${s})`;
       },
       tone: 'amber',
       onClick: g => setDebugWinStreak(g, StorageService.load().meta.winStreak + 1)
@@ -455,7 +455,7 @@ function registerBuiltInActions() {
       id: 'meta_streak_t1',
       group: 'Win streak',
       tab: 'meta',
-      label: '🔥 Mẫu Cấp 1 (1–2 ngày)',
+      label: 'Preset Tier 1 (1-2 wins)',
       tone: 'amber',
       onClick: g => setDebugWinStreak(g, 1)
     },
@@ -463,7 +463,7 @@ function registerBuiltInActions() {
       id: 'meta_streak_t2',
       group: 'Win streak',
       tab: 'meta',
-      label: '🔥 Mẫu Cấp 2 (3–4 ngày)',
+      label: 'Preset Tier 2 (3-4 wins)',
       tone: 'amber',
       onClick: g => setDebugWinStreak(g, 3)
     },
@@ -471,7 +471,7 @@ function registerBuiltInActions() {
       id: 'meta_streak_t3',
       group: 'Win streak',
       tab: 'meta',
-      label: '🔥 Mẫu Cấp 3 (5–9 ngày)',
+      label: 'Preset Tier 3 (5-9 wins)',
       tone: 'green',
       onClick: g => setDebugWinStreak(g, 5)
     },
@@ -479,7 +479,7 @@ function registerBuiltInActions() {
       id: 'meta_streak_t4',
       group: 'Win streak',
       tab: 'meta',
-      label: '💙 Mẫu Cấp 4 (10+ ngày)',
+      label: 'Preset Tier 4 (10+ wins)',
       tone: 'blue',
       onClick: g => setDebugWinStreak(g, 10)
     },
@@ -487,11 +487,11 @@ function registerBuiltInActions() {
       id: 'meta_streak_custom',
       group: 'Win streak',
       tab: 'meta',
-      label: '🎛️ Nhập số chuỗi tùy ý...',
+      label: 'Set Custom Streak...',
       tone: 'purple',
       onClick: g => {
         const cur = StorageService.load().meta.winStreak;
-        const raw = window.prompt('Nhập số Win Streak muốn test (0 - 999):', String(cur));
+        const raw = window.prompt('Enter Win Streak value to test (0 - 999):', String(cur));
         if (raw === null) return;
         setDebugWinStreak(g, Number(raw));
       }
@@ -500,7 +500,7 @@ function registerBuiltInActions() {
       id: 'meta_coins',
       group: 'Grant resources',
       tab: 'meta',
-      label: '💰 +500 Coins',
+      label: '+500 Coins',
       tone: 'amber',
       onClick: () => {
         const d = StorageService.load();
@@ -513,7 +513,7 @@ function registerBuiltInActions() {
       id: 'meta_boosters',
       group: 'Grant resources',
       tab: 'meta',
-      label: '🎒 +5 All Boosters',
+      label: '+5 All Boosters',
       tone: 'blue',
       onClick: () => {
         const d = StorageService.load();
@@ -528,7 +528,7 @@ function registerBuiltInActions() {
       id: 'meta_lives',
       group: 'Grant resources',
       tab: 'meta',
-      label: '❤️ Full Lives (5/5)',
+      label: 'Full Lives (5/5)',
       tone: 'green',
       onClick: () => {
         const d = StorageService.load();
@@ -542,30 +542,30 @@ function registerBuiltInActions() {
       id: 'meta_export_research_json',
       group: 'Export data',
       tab: 'meta',
-      label: '📥 Export Research JSON',
+      label: 'Export Research JSON',
       tone: 'teal',
       onClick: () => {
         const json = toResearchJson(lastBenchmarkReport);
         const ok = downloadTextFile(`nozvi_research_${Date.now()}.json`, json, 'application/json;charset=utf-8');
-        if (!ok) window.alert('Không hỗ trợ tải file trên môi trường này.');
+        if (!ok) window.alert('File download is not supported in this environment.');
       }
     },
     {
       id: 'meta_export_trace_csv',
       group: 'Export data',
       tab: 'meta',
-      label: () => `📥 Export Move Trace CSV (${MoveTraceLogger.getEntries().length})`,
+      label: () => `Export Move Trace CSV (${MoveTraceLogger.getEntries().length})`,
       tone: 'blue',
       onClick: () => {
         const csv = toMoveTraceCsv(MoveTraceLogger.getEntries());
         const ok = downloadTextFile(`nozvi_move_trace_${Date.now()}.csv`, csv, 'text/csv;charset=utf-8');
-        if (!ok) window.alert('Không hỗ trợ tải file trên môi trường này.');
+        if (!ok) window.alert('File download is not supported in this environment.');
       }
     },
     {
       id: 'meta_theme',
       tab: 'meta',
-      label: '🎨 Đổi Theme',
+      label: 'Cycle Theme',
       tone: 'purple',
       onClick: g => {
         const d = StorageService.load();
@@ -582,7 +582,7 @@ function registerBuiltInActions() {
     {
       id: 'meta_quests',
       tab: 'meta',
-      label: '✅ Hoàn thành Quests',
+      label: 'Complete Daily Quests',
       tone: 'green',
       onClick: () => {
         const d = StorageService.load();
@@ -596,7 +596,7 @@ function registerBuiltInActions() {
     {
       id: 'meta_analytics',
       tab: 'meta',
-      label: '📊 Log Analytics',
+      label: 'Log Analytics',
       tone: 'teal',
       onClick: () => {
         const s = AnalyticsService.summarize();
@@ -608,10 +608,10 @@ function registerBuiltInActions() {
     {
       id: 'meta_reset',
       tab: 'meta',
-      label: '💥 Reset All Save Data',
+      label: 'Reset All Save Data',
       tone: 'red',
       onClick: g => {
-        if (!window.confirm('Xóa toàn bộ save data và quay về Trang chủ Lv 1?')) return;
+        if (!window.confirm('Reset all save data and return to Home Level 1?')) return;
         StorageService.reset();
         closeGlobalDebugModal();
         getActiveScene(g)?.scene.start('HomeScene');
@@ -779,10 +779,10 @@ function renderDebugModal() {
   const saved = StorageService.load();
 
   const tabDefs: { id: DebugTabId; label: string }[] = [
-    { id: 'scenes', label: '🧭 Scenes' },
-    { id: 'features', label: '🧪 Features' },
-    { id: 'level', label: '🎮 Level' },
-    { id: 'meta', label: '💰 Meta' }
+    { id: 'scenes', label: 'Scenes' },
+    { id: 'features', label: 'Features' },
+    { id: 'level', label: 'Level' },
+    { id: 'meta', label: 'Meta' }
   ];
 
   const items = registeredActions.filter(a => a.tab === currentTab);
@@ -791,10 +791,10 @@ function renderDebugModal() {
     <div class="nd-card">
       <div class="nd-head">
         <div>
-          <div class="nd-title">🛠️ GLOBAL DEBUG HUB</div>
-          <div class="nd-meta">Scene: <b>${sceneName}</b> · Lv ${saved.progression.current_level} (T${saved.progression.tier}) · 🪙${saved.meta.coins} · ⚡${saved.energy.lives}</div>
+          <div class="nd-title">GLOBAL DEBUG HUB</div>
+          <div class="nd-meta">Scene: <b>${sceneName}</b> | Lv ${saved.progression.current_level} (T${saved.progression.tier}) | Coins: ${saved.meta.coins} | Lives: ${saved.energy.lives}</div>
         </div>
-        <button class="nd-close" id="nd-close-btn">✕ Đóng</button>
+        <button class="nd-close" id="nd-close-btn">Close</button>
       </div>
       <div class="nd-tabs">
         ${tabDefs.map(t => `<button class="nd-tab ${t.id === currentTab ? 'active' : ''}" data-tab="${t.id}">${t.label}</button>`).join('')}
@@ -1100,8 +1100,11 @@ export function initGlobalDebugHub(game: Phaser.Game): void {
   if (!document.getElementById('nozvi-debug-fab')) {
     const fab = document.createElement('button');
     fab.id = 'nozvi-debug-fab';
-    fab.title = 'Open Global Debug Hub (F9) — Drag to move';
-    fab.textContent = '🛠️';
+    fab.title = 'Open Global Debug Hub (F9) - Drag to move';
+    fab.textContent = 'DBG';
+    fab.style.fontSize = '12px';
+    fab.style.fontWeight = '800';
+    fab.style.letterSpacing = '0.5px';
     document.body.appendChild(fab);
     applyFabPos(fab, loadFabPos());
     attachFabDragHandlers(fab);
@@ -1169,12 +1172,12 @@ function runChunkedBenchmark(fromLevel: number, toLevel: number) {
       .map(r => `Lv${r.levelNum}(${r.badge}, nodes=${r.nodes}, bf=${r.branchingFactor})`)
       .join(', ');
     const msg =
-      `Benchmark Lv ${fromLevel}..${toLevel} (Tier ${tier}) hoàn tất!\n` +
+      `Benchmark Lv ${fromLevel}..${toLevel} (Tier ${tier}) complete!\n` +
       `- Generated: ${summary.generatedOk}/${summary.total} | Solved: ${summary.solvedCount}/${summary.total}\n` +
       `- Avg Nodes: ${summary.avgNodes} | Avg Time: ${summary.avgSolveTimeMs}ms\n` +
       `- Avg Optimal Moves: ${summary.avgOptimalMoves} | Avg Branching: ${summary.avgBranchingFactor}\n` +
       `- Top Hardest: ${topHard}\n\n` +
-      `Bấm OK để tải file CSV ngay (Cancel để giữ trong bộ nhớ cho Export JSON).`;
+      `Click OK to download CSV now (Cancel to keep in memory for Export JSON).`;
 
     if (window.confirm(msg)) {
       downloadTextFile(

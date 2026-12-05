@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#0c111d" />
+    <meta name="theme-color" content="#efe6d8" />
     <link rel="icon" type="image/png" href="/favicon.png" />
-    <link rel="apple-touch-icon" href="/assets/logo_capybara_noel.png" />
-    <title>Ball Sort — Capybara Edition</title>
+    <link rel="apple-touch-icon" href="/assets/ui/hero_emblem.png" />
+    <title>NOZVI Ball Sort — Cozy 2.5D Puzzle</title>
     <style>
       :root {
         --sat: env(safe-area-inset-top, 0px);
@@ -26,7 +26,7 @@
         width: 100vw;
         height: 100vh;
         height: 100dvh;
-        background-color: #0c111d;
+        background-color: #efe6d8;
         overflow: hidden;
         display: flex;
         align-items: center;
@@ -44,18 +44,18 @@
       canvas {
         max-width: 100%;
         max-height: 100%;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        box-shadow: 0 14px 40px rgba(79, 30, 14, 0.22);
       }
       #splash-screen {
         position: fixed;
         inset: 0;
         z-index: 9999;
-        background: radial-gradient(circle at 50% 38%, #162238 0%, #0c111d 72%);
+        background: radial-gradient(circle at 50% 34%, #fffaf2 0%, #efe6d8 58%, #e4d3bc 100%);
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 20px;
+        gap: 18px;
         transition: opacity 0.35s ease, visibility 0.35s ease;
       }
       #splash-screen.hidden {
@@ -64,49 +64,59 @@
         pointer-events: none;
       }
       .splash-logo {
-        width: 148px;
-        height: 148px;
-        border-radius: 32px;
-        box-shadow: 0 16px 40px rgba(0, 229, 190, 0.22), 0 0 0 3px rgba(62, 242, 220, 0.35);
-        animation: splashFloat 2s ease-in-out infinite;
+        width: 164px;
+        height: 164px;
+        filter: drop-shadow(0 14px 24px rgba(79, 30, 14, 0.2));
+        animation: splashFloat 2.1s ease-in-out infinite;
       }
       @keyframes splashFloat {
         0%, 100% { transform: translateY(0px) scale(1); }
-        50% { transform: translateY(-6px) scale(1.02); }
+        50% { transform: translateY(-7px) scale(1.03); }
       }
       .splash-title {
         font-size: 32px;
-        font-weight: 800;
-        letter-spacing: 2px;
-        color: #3ef2dc;
+        font-weight: 900;
+        letter-spacing: 1.5px;
+        color: #4f1e0e;
+        text-shadow: 0 2px 0 #fffdf8;
+      }
+      .splash-sub {
+        margin-top: -10px;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 1.2px;
+        text-transform: uppercase;
+        color: #8c6244;
       }
       .splash-bar-wrap {
-        width: 220px;
-        height: 10px;
+        width: 240px;
+        height: 14px;
         border-radius: 999px;
-        background: #161f30;
-        border: 1px solid #283652;
+        background: #e6d5bf;
+        border: 2.5px solid #4f1e0e;
         overflow: hidden;
+        box-shadow: 0 4px 0 rgba(79, 30, 14, 0.14);
       }
       .splash-bar-fill {
         width: 8%;
         height: 100%;
         border-radius: 999px;
-        background: linear-gradient(90deg, #00b894, #3ef2dc);
+        background: linear-gradient(90deg, #16a34a, #22c55e, #86efac);
         transition: width 0.14s ease-out;
       }
       .splash-pct {
         font-size: 13px;
-        font-weight: 700;
-        color: #94a3b8;
-        letter-spacing: 0.5px;
+        font-weight: 800;
+        color: #6e472b;
+        letter-spacing: 0.4px;
       }
     </style>
   </head>
   <body>
     <div id="splash-screen">
-      <img class="splash-logo" src="/assets/logo_capybara_noel.png" alt="Ball Sort Logo" />
-      <div class="splash-title">BALL SORT</div>
+      <img class="splash-logo" src="/assets/ui/hero_emblem.png" alt="NOZVI Ball Sort Logo" />
+      <div class="splash-title">NOZVI BALL SORT</div>
+      <div class="splash-sub">Cozy Capybara Edition</div>
       <div class="splash-bar-wrap">
         <div id="splash-bar-fill" class="splash-bar-fill"></div>
       </div>

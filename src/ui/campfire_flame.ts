@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { getStreakFlameTier, StreakFlameTierInfo } from '../core/streak';
+import { COZY_PALETTE } from '../config/ui_colors';
 
 export interface CampfireOptions {
   scale?: number;
@@ -11,7 +12,7 @@ export interface CampfireOptions {
 
 /**
  * Animated cozy campfire/hearth for Win Streak visualization.
- * Evolves across 5 tiers: unlit logs (0) -> small warm fire (1-2) ->
+ * Evolves across 5 tiers: unlit logs (0) -> warm embers (1-2) ->
  * cozy flame (3-4) -> blazing hearth (5-9) -> mythic blue flame (10+).
  */
 export class CampfireFlame {
@@ -63,11 +64,9 @@ export class CampfireFlame {
 
     // 2. Hearth stones & crossed wooden logs
     const baseG = scene.add.graphics();
-    // Soft shadow under logs
-    baseG.fillStyle(0x090d16, 0.55);
-    baseG.fillEllipse(0, 8, 66, 18);
+    baseG.fillStyle(COZY_PALETTE.shadow, 0.25);
+    baseG.fillEllipse(0, 9, 68, 18);
 
-    // Small stones around firepit
     const stones = [
       { sx: -24, sy: 6, r: 6 },
       { sx: -12, sy: 10, r: 5.5 },
@@ -75,23 +74,29 @@ export class CampfireFlame {
       { sx: 24, sy: 6, r: 6 }
     ];
     stones.forEach((st) => {
-      baseG.fillStyle(0x475569, 1);
+      baseG.fillStyle(0x78716c, 1);
       baseG.fillCircle(st.sx, st.sy, st.r);
-      baseG.fillStyle(0x64748b, 0.7);
-      baseG.fillCircle(st.sx - 1.5, st.sy - 1.5, st.r * 0.45);
+      baseG.lineStyle(1.5, COZY_PALETTE.outline, 0.85);
+      baseG.strokeCircle(st.sx, st.sy, st.r);
+      baseG.fillStyle(0xa8a29e, 0.75);
+      baseG.fillCircle(st.sx - 1.5, st.sy - 1.5, st.r * 0.42);
     });
 
-    // Crossed logs
-    baseG.fillStyle(0x5c3419, 1);
+    // Crossed logs with warm brown outline
+    baseG.fillStyle(0x6b3a1b, 1);
     baseG.fillRoundedRect(-26, -3, 52, 11, 5);
-    baseG.fillStyle(0x7c4a26, 1);
+    baseG.lineStyle(2, COZY_PALETTE.outline, 0.9);
+    baseG.strokeRoundedRect(-26, -3, 52, 11, 5);
+
+    baseG.fillStyle(0x8c512a, 1);
     baseG.fillRoundedRect(-22, -6, 44, 9, 4.5);
-    // Warm ember bed when lit
+    baseG.strokeRoundedRect(-22, -6, 44, 9, 4.5);
+
     if (this.info.tier > 0) {
-      baseG.fillStyle(this.info.colorInt, 0.85);
+      baseG.fillStyle(this.info.colorInt, 0.88);
       baseG.fillEllipse(0, -3, 28, 9);
     } else {
-      baseG.fillStyle(0x334155, 0.8);
+      baseG.fillStyle(0x57534e, 0.75);
       baseG.fillEllipse(0, -3, 22, 7);
     }
     this.container.add(baseG);
@@ -99,7 +104,7 @@ export class CampfireFlame {
     // 3. Unlit smoke wisps OR multi-layered animated flame
     if (this.info.tier === 0) {
       for (let i = 0; i < 2; i++) {
-        const wisp = scene.add.circle(-4 + i * 9, -12, 4.5, 0x94a3b8, 0.28);
+        const wisp = scene.add.circle(-4 + i * 9, -12, 4.5, 0xa8a29e, 0.34);
         this.container.add(wisp);
         scene.tweens.add({
           targets: wisp,
@@ -118,12 +123,10 @@ export class CampfireFlame {
       const flameContainer = scene.add.container(0, -4).setScale(fScale);
       const flameG = scene.add.graphics();
 
-      // Outer flame teardrop
       flameG.fillStyle(this.info.colorInt, 0.96);
       flameG.fillEllipse(0, -18, 34, 42);
       flameG.fillTriangle(-16, -18, 16, -18, 0, -50);
 
-      // Side tongues for higher tiers
       if (this.info.tier >= 2) {
         flameG.fillStyle(this.info.glowInt, 0.9);
         flameG.fillEllipse(-12, -13, 14, 22);
@@ -132,7 +135,6 @@ export class CampfireFlame {
         flameG.fillTriangle(6, -14, 18, -14, 13, -34);
       }
 
-      // Bright inner core
       flameG.fillStyle(this.info.innerColorInt, 0.95);
       flameG.fillEllipse(0, -12, 18, 24);
       flameG.fillTriangle(-8, -13, 8, -13, 0, -32);
@@ -140,7 +142,6 @@ export class CampfireFlame {
       flameContainer.add(flameG);
       this.container.add(flameContainer);
 
-      // Flicker & sway animation
       scene.tweens.add({
         targets: flameContainer,
         scaleY: fScale * 1.12,
@@ -152,7 +153,6 @@ export class CampfireFlame {
         ease: 'Sine.easeInOut'
       });
 
-      // Rising ember sparks
       for (let i = 0; i < this.info.emberCount; i++) {
         const startX = ((i % 3) - 1) * 9;
         const spark = scene.add.circle(startX, -18, i % 2 === 0 ? 2.5 : 2, this.info.innerColorInt, 0.9);
@@ -171,28 +171,41 @@ export class CampfireFlame {
       }
     }
 
-    // 4. Compact streak badge pill below logs
+    // 4. Warm Cream Cozy Streak Badge Pill below logs (Canva flame icon, zero emoji)
     if (showBadge) {
       const badgeBg = scene.add.graphics();
-      badgeBg.fillStyle(0x0f172a, 0.92);
-      badgeBg.fillRoundedRect(-31, 16, 62, 24, 12);
-      badgeBg.lineStyle(1.5, this.info.colorInt, 0.85);
-      badgeBg.strokeRoundedRect(-31, 16, 62, 24, 12);
+      badgeBg.fillStyle(COZY_PALETTE.shadow, 0.2);
+      badgeBg.fillRoundedRect(-35, 19, 70, 26, 13);
+      badgeBg.fillStyle(COZY_PALETTE.creamCardLight, 0.98);
+      badgeBg.fillRoundedRect(-35, 16, 70, 26, 13);
+      badgeBg.lineStyle(2, this.info.tier > 0 ? this.info.colorInt : COZY_PALETTE.creamBorder, 0.95);
+      badgeBg.strokeRoundedRect(-35, 16, 70, 26, 13);
+      this.container.add(badgeBg);
+
+      if (scene.textures.exists('ui_icon_flame')) {
+        const flIc = scene.add.image(-14, 29, 'ui_icon_flame').setDisplaySize(18, 18);
+        if (this.info.tier === 0) flIc.setTint(0x9ca3af);
+        this.container.add(flIc);
+      } else {
+        const dot = scene.add.circle(-14, 29, 5, this.info.colorInt, 1);
+        this.container.add(dot);
+      }
+
       const badgeTxt = scene.add
-        .text(0, 28, `🔥 ${Math.max(0, streak)}`, {
+        .text(8, 29, `${Math.max(0, streak)}`, {
           fontFamily: 'sans-serif',
-          fontSize: '13px',
+          fontSize: '14px',
           fontStyle: 'bold',
-          color: this.info.colorHex
+          color: this.info.tier > 0 ? this.info.colorHex : COZY_PALETTE.inkMuted
         })
         .setOrigin(0.5);
-      this.container.add([badgeBg, badgeTxt]);
+      this.container.add(badgeTxt);
     }
 
     // 5. Optional tap target
     if (interactive && opts.onTap) {
       const hitZone = scene.add
-        .zone(0, -10, 92, 92)
+        .zone(0, -10, 96, 96)
         .setInteractive({ useHandCursor: true });
       hitZone.on('pointerdown', () => opts.onTap?.(this.info));
       this.container.add(hitZone);

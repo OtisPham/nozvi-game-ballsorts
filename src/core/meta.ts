@@ -155,7 +155,7 @@ export const THEMES: ThemeDefinition[] = [
 export interface GiftShopItem {
   id: string;
   title: string;
-  icon: string;
+  icon: string; // UI texture key suffix or asset key
   currency: 'snowflake' | 'yuzu';
   cost: number;
   repeatable: boolean;
@@ -167,7 +167,7 @@ export const GIFT_SHOP_ITEMS: GiftShopItem[] = [
   {
     id: 'gift_winter_outfit',
     title: 'Winter Capy Outfit',
-    icon: '🧣',
+    icon: 'ui_icon_scarf',
     currency: 'snowflake',
     cost: 40,
     repeatable: false,
@@ -177,7 +177,7 @@ export const GIFT_SHOP_ITEMS: GiftShopItem[] = [
   {
     id: 'gift_christmas_theme',
     title: 'Christmas Chimney',
-    icon: '🎄',
+    icon: 'ui_icon_gift',
     currency: 'snowflake',
     cost: 60,
     repeatable: false,
@@ -187,7 +187,7 @@ export const GIFT_SHOP_ITEMS: GiftShopItem[] = [
   {
     id: 'gift_winter_lives',
     title: 'Refill 5 Lives',
-    icon: '⚡',
+    icon: 'ui_icon_energy',
     currency: 'snowflake',
     cost: 25,
     repeatable: true,
@@ -197,7 +197,7 @@ export const GIFT_SHOP_ITEMS: GiftShopItem[] = [
   {
     id: 'gift_winter_coins',
     title: '+100 Coins',
-    icon: '🪙',
+    icon: 'ui_icon_coin',
     currency: 'snowflake',
     cost: 20,
     repeatable: true,
@@ -207,7 +207,7 @@ export const GIFT_SHOP_ITEMS: GiftShopItem[] = [
   {
     id: 'gift_yuzu_hint',
     title: '+2 Hints',
-    icon: '💡',
+    icon: 'ui_icon_hint',
     currency: 'yuzu',
     cost: 15,
     repeatable: true,
@@ -217,7 +217,7 @@ export const GIFT_SHOP_ITEMS: GiftShopItem[] = [
   {
     id: 'gift_yuzu_tube',
     title: '+1 Extra Tube',
-    icon: '🧪',
+    icon: 'ui_icon_tube',
     currency: 'yuzu',
     cost: 25,
     repeatable: true,
@@ -227,7 +227,7 @@ export const GIFT_SHOP_ITEMS: GiftShopItem[] = [
   {
     id: 'gift_yuzu_lives',
     title: 'Refill 5 Lives',
-    icon: '⚡',
+    icon: 'ui_icon_energy',
     currency: 'yuzu',
     cost: 25,
     repeatable: true,
@@ -237,7 +237,7 @@ export const GIFT_SHOP_ITEMS: GiftShopItem[] = [
   {
     id: 'gift_yuzu_coins',
     title: '+100 Coins',
-    icon: '🪙',
+    icon: 'ui_icon_coin',
     currency: 'yuzu',
     cost: 20,
     repeatable: true,
@@ -248,6 +248,7 @@ export const GIFT_SHOP_ITEMS: GiftShopItem[] = [
 
 export interface SpinWheelSlice {
   label: string;
+  iconKey: string;
   color: number;
   coins?: number;
   lives?: number;
@@ -259,25 +260,25 @@ export interface SpinWheelSlice {
 export function getWheelSlices(isWinterEvent: boolean): SpinWheelSlice[] {
   if (isWinterEvent) {
     return [
-      { label: '+40 🪙', color: 0x264653, coins: 40 },
-      { label: '+20 ❄️', color: 0x00bbf9, eventToken: 20 },
-      { label: '+1 ⚡', color: 0x2a9d8f, lives: 1 },
-      { label: '+100 🪙', color: 0xe76f51, coins: 100 },
-      { label: '+35 ❄️', color: 0x3a86ff, eventToken: 35 },
-      { label: '+2 ⚡', color: 0x9b5de5, lives: 2 },
-      { label: '+150 🪙', color: 0xf4a261, coins: 150 },
-      { label: '60❄️+120🪙', color: 0xe63946, eventToken: 60, coins: 120 }
+      { label: '+40 Coins', iconKey: 'ui_icon_coin', color: 0xf6c445, coins: 40 },
+      { label: '+20 Snow', iconKey: 'ui_icon_snowflake', color: 0x38bdf8, eventToken: 20 },
+      { label: '+1 Life', iconKey: 'ui_icon_energy', color: 0x34d399, lives: 1 },
+      { label: '+100 Coins', iconKey: 'ui_icon_coin', color: 0xf27d24, coins: 100 },
+      { label: '+35 Snow', iconKey: 'ui_icon_snowflake', color: 0x60a5fa, eventToken: 35 },
+      { label: '+2 Lives', iconKey: 'ui_icon_energy', color: 0xa78bfa, lives: 2 },
+      { label: '+150 Coins', iconKey: 'ui_icon_coin', color: 0xf4a261, coins: 150 },
+      { label: '60+120', iconKey: 'ui_icon_gift', color: 0xe85d3f, eventToken: 60, coins: 120 }
     ];
   }
   return [
-    { label: '+30 🪙', color: 0x264653, coins: 30 },
-    { label: '+15 🍊', color: 0xf77f00, eventToken: 15 },
-    { label: '+1 💡', color: 0x0077b6, hints: 1 },
-    { label: '+80 🪙', color: 0xe76f51, coins: 80 },
-    { label: '+1 🧪', color: 0x2a9d8f, extraTubes: 1 },
-    { label: '+25 🍊', color: 0xfcba03, eventToken: 25 },
-    { label: '+2 💡', color: 0x9b5de5, hints: 2 },
-    { label: '1🧪 + 50🍊', color: 0xe63946, extraTubes: 1, eventToken: 50 }
+    { label: '+30 Coins', iconKey: 'ui_icon_coin', color: 0xf6c445, coins: 30 },
+    { label: '+15 Yuzu', iconKey: 'ui_icon_yuzu', color: 0xf59e0b, eventToken: 15 },
+    { label: '+1 Hint', iconKey: 'ui_icon_hint', color: 0x3b9ae1, hints: 1 },
+    { label: '+80 Coins', iconKey: 'ui_icon_coin', color: 0xf27d24, coins: 80 },
+    { label: '+1 Tube', iconKey: 'ui_icon_tube', color: 0x34d399, extraTubes: 1 },
+    { label: '+25 Yuzu', iconKey: 'ui_icon_yuzu', color: 0xfbbf24, eventToken: 25 },
+    { label: '+2 Hints', iconKey: 'ui_icon_hint', color: 0xa78bfa, hints: 2 },
+    { label: '1+50', iconKey: 'ui_icon_gift', color: 0xe85d3f, extraTubes: 1, eventToken: 50 }
   ];
 }
 

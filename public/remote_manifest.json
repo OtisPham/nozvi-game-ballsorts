@@ -2,7 +2,7 @@
   "minRequiredVersion": "1.0.0",
   "latestVersion": "1.0.0",
   "contentVersion": 1,
-  "updateMessage": "Phiên bản mới đã có nhiều sự kiện & màn chơi mới. Vui lòng cập nhật để tiếp tục!",
+  "updateMessage": "A new update is available with fresh seasonal events and puzzle levels. Please update to continue!",
   "events": [
     {
       "id": "winter_2026",

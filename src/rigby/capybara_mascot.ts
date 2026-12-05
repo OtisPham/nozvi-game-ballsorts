@@ -1,5 +1,8 @@
 import Phaser from 'phaser';
 import { getMascotOverride } from '../core/debug';
+import { COZY_PALETTE } from '../config/ui_colors';
+import { createModalShell, addCozyIcon } from '../ui/cozy_kit';
+import { SoundManager } from '../audio/sound';
 
 export type CapybaraMood = 'idle' | 'found' | 'cheer' | 'sad' | 'think' | 'dizzy' | 'yawn';
 export type CapybaraOutfit = 'default' | 'winter';
@@ -34,76 +37,77 @@ export function resolveAvatarTexture(scene: Phaser.Scene, avatarId?: string): st
 export function openAvatarPickerModal(
   scene: Phaser.Scene,
   currentId: string | undefined,
-  onPick: (chosenId: string, textureKey: string) => void
+  onPick: (chosenId: string, textureKey: string) => void,
+  soundMgr?: SoundManager,
+  onDismiss?: () => void
 ): Phaser.GameObjects.Container {
-  const m = scene.add.container(360, scene.scale.height / 2).setDepth(1200);
-  const bg = scene.add.graphics();
-  bg.fillStyle(0x000000, 0.82);
-  bg.fillRect(-360, -scene.scale.height / 2, 720, scene.scale.height);
-  bg.fillStyle(0x1b2232, 0.98);
-  bg.fillRoundedRect(-265, -315, 530, 630, 26);
-  bg.lineStyle(2, 0x00f5d4, 0.75);
-  bg.strokeRoundedRect(-265, -315, 530, 630, 26);
-  m.add(bg);
+  const shell = createModalShell(scene, {
+    width: 540,
+    height: 620,
+    title: 'CHOOSE AVATAR',
+    bannerFlavor: 'gold',
+    bannerScale: 0.92,
+    depth: 1200,
+    soundMgr,
+    onClose: onDismiss
+  });
 
-  m.add(
-    scene.add.text(0, -268, '🐾  CHOOSE AVATAR', {
-      fontFamily: 'sans-serif',
-      fontSize: '26px',
-      fontStyle: 'bold',
-      color: '#ffd166',
-    }).setOrigin(0.5)
+  shell.card.add(
+    scene.add
+      .text(0, -238, 'Pick your favorite companion portrait', {
+        fontFamily: 'sans-serif',
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: COZY_PALETTE.inkBody
+      })
+      .setOrigin(0.5)
   );
 
   const activeId = currentId || 'animal_7';
   ANIMAL_AVATARS.forEach((av, idx) => {
     const col = idx % 3;
     const row = Math.floor(idx / 3);
-    const cx = (col - 1) * 154;
-    const cy = -135 + row * 150;
+    const cx = (col - 1) * 156;
+    const cy = -126 + row * 150;
     const isSelected = av.id === activeId;
 
     const card = scene.add.container(cx, cy);
     const cg = scene.add.graphics();
-    cg.fillStyle(isSelected ? 0x16383b : 0x121824, 1);
-    cg.fillRoundedRect(-64, -64, 128, 128, 22);
-    cg.lineStyle(isSelected ? 3.5 : 1.5, isSelected ? 0x00f5d4 : 0x2a3650, 1);
-    cg.strokeRoundedRect(-64, -64, 128, 128, 22);
+    cg.fillStyle(COZY_PALETTE.shadow, 0.14);
+    cg.fillRoundedRect(-66, -60, 132, 132, 22);
+    cg.fillStyle(isSelected ? 0xdcfce7 : COZY_PALETTE.creamWell, 1);
+    cg.fillRoundedRect(-66, -64, 132, 132, 22);
+    cg.lineStyle(isSelected ? 3.5 : 2, isSelected ? COZY_PALETTE.emeraldFace : COZY_PALETTE.creamBorder, 1);
+    cg.strokeRoundedRect(-66, -64, 132, 132, 22);
     card.add(cg);
 
     if (scene.textures.exists(av.textureKey)) {
-      card.add(scene.add.image(0, -10, av.textureKey).setDisplaySize(76, 76));
+      card.add(scene.add.image(0, -10, av.textureKey).setDisplaySize(78, 78));
     }
     card.add(
-      scene.add.text(0, 44, av.label, {
-        fontFamily: 'sans-serif',
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: isSelected ? '#00f5d4' : '#dbe4f0',
-      }).setOrigin(0.5)
+      scene.add
+        .text(0, 46, av.label, {
+          fontFamily: 'sans-serif',
+          fontSize: '14px',
+          fontStyle: 'bold',
+          color: isSelected ? '#15803d' : COZY_PALETTE.inkPrimary
+        })
+        .setOrigin(0.5)
     );
 
-    card.setSize(128, 128).setInteractive({ useHandCursor: true });
+    if (isSelected) {
+      card.add(addCozyIcon(scene, 48, -46, 'ui_icon_check', 26, COZY_PALETTE.emeraldFace));
+    }
+
+    card.setSize(132, 132).setInteractive({ useHandCursor: true });
     card.on('pointerdown', () => {
       onPick(av.id, av.textureKey);
-      m.destroy();
+      shell.close(false);
     });
-    m.add(card);
+    shell.card.add(card);
   });
 
-  const closeBtn = scene.add
-    .text(0, 274, '✕ CLOSE', {
-      fontFamily: 'sans-serif',
-      fontSize: '18px',
-      fontStyle: 'bold',
-      color: '#cbd5e1',
-    })
-    .setOrigin(0.5)
-    .setInteractive({ useHandCursor: true });
-  closeBtn.on('pointerdown', () => m.destroy());
-  m.add(closeBtn);
-
-  return m;
+  return shell.root;
 }
 
 const RIG_KEY = 'animal:capybara';

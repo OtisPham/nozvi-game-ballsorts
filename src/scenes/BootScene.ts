@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { THEMES } from '../core/meta';
 import { isDebugUrl, setDebugEnabled } from '../core/debug';
 import { preloadCapybara } from '../rigby/capybara_mascot';
+import { COZY_PALETTE, UI_TEXTURE_MANIFEST } from '../config/ui_colors';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -9,39 +10,53 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload() {
-    this.cameras.main.setBackgroundColor(0x0c111d);
+    this.cameras.main.setBackgroundColor(0xefe6d8);
 
     const cx = 360;
     const cy = this.scale.height / 2;
-    const barW = 360;
-    const barH = 16;
+    const barW = 380;
+    const barH = 22;
 
-    this.add.text(cx, cy - 36, 'BALL SORT', {
+    // Warm Cream Pastel Boot Stage
+    const bgG = this.add.graphics();
+    bgG.fillStyle(0xfffaf2, 0.92);
+    bgG.fillCircle(cx, cy - 36, 180);
+    bgG.lineStyle(3, COZY_PALETTE.creamBorder, 0.9);
+    bgG.strokeCircle(cx, cy - 36, 180);
+
+    this.add.text(cx, cy - 42, 'NOZVI BALL SORT', {
       fontFamily: 'sans-serif',
-      fontSize: '40px',
+      fontSize: '38px',
       fontStyle: 'bold',
-      color: '#3ef2dc'
+      color: COZY_PALETTE.inkPrimary
+    }).setOrigin(0.5);
+
+    this.add.text(cx, cy - 8, 'COZY CAPYBARA EDITION', {
+      fontFamily: 'sans-serif',
+      fontSize: '14px',
+      fontStyle: 'bold',
+      color: COZY_PALETTE.inkBody
     }).setOrigin(0.5);
 
     const track = this.add.graphics();
-    track.fillStyle(0x161f30, 1);
-    track.fillRoundedRect(cx - barW / 2, cy + 16, barW, barH, 8);
-    track.lineStyle(1.5, 0x283652, 1);
-    track.strokeRoundedRect(cx - barW / 2, cy + 16, barW, barH, 8);
+    track.fillStyle(COZY_PALETTE.creamWellDark, 1);
+    track.fillRoundedRect(cx - barW / 2, cy + 28, barW, barH, 11);
+    track.lineStyle(2.5, COZY_PALETTE.outline, 0.95);
+    track.strokeRoundedRect(cx - barW / 2, cy + 28, barW, barH, 11);
 
     const fill = this.add.graphics();
-    const pctTxt = this.add.text(cx, cy + 54, 'Loading 0%', {
+    const pctTxt = this.add.text(cx, cy + 72, 'Loading 0%', {
       fontFamily: 'sans-serif',
       fontSize: '15px',
       fontStyle: 'bold',
-      color: '#94a3b8'
+      color: COZY_PALETTE.inkBody
     }).setOrigin(0.5);
 
     this.load.on('progress', (value: number) => {
       fill.clear();
-      const w = Math.max(16, Math.round(barW * value));
-      fill.fillStyle(0x1cf2c9, 1);
-      fill.fillRoundedRect(cx - barW / 2, cy + 16, w, barH, 8);
+      const w = Math.max(22, Math.round(barW * value));
+      fill.fillStyle(COZY_PALETTE.emeraldFace, 1);
+      fill.fillRoundedRect(cx - barW / 2 + 2, cy + 30, w - 4, barH - 4, 9);
       pctTxt.setText(`Loading ${Math.round(value * 100)}%`);
       const win = typeof window !== 'undefined' ? (window as unknown as { __setLoadProgress?: (v: number) => void }) : undefined;
       win?.__setLoadProgress?.(value);
@@ -52,8 +67,17 @@ export class BootScene extends Phaser.Scene {
       win?.__setLoadProgress?.(1);
     });
 
+    // 1. Preload all Canva 2.5D UI Icons, Banners & Emblem
+    for (const asset of UI_TEXTURE_MANIFEST) {
+      if (!this.textures.exists(asset.key)) {
+        this.load.image(asset.key, asset.path);
+      }
+    }
+
+    // 2. Preload Capybara Spine 4.2 + Noel sheet + static fallback
     preloadCapybara(this);
-    // Load image-based skins & Classic Chibi Animal Heads
+
+    // 3. Preload image-based ball skins & Classic Chibi Animal Heads + Mystery ball
     THEMES.forEach(theme => {
       if (theme.useImageSkin) {
         for (let i = 0; i < 9; i++) {
@@ -66,10 +90,11 @@ export class BootScene extends Phaser.Scene {
           this.load.image(`ball_${theme.id}_${i}`, path);
           this.load.image(`ball_sym_${theme.id}_${i}`, path);
         }
+        this.load.image(`ball_${theme.id}_mystery`, 'assets/skins/classic_animals/mystery.png');
       }
     });
 
-    // Generate dynamic canvas textures for sphere themes
+    // 4. Generate dynamic canvas textures for procedural sphere themes & particles
     this.createBallTextures();
     this.createParticleTexture();
     this.createTubeTextures();
@@ -88,9 +113,8 @@ export class BootScene extends Phaser.Scene {
     const size = 120;
     const r = size / 2;
 
-    // Symbols for 9 accessible colors
     const symbols = [
-      '●', // 0: Dot / Circle
+      '●', // 0: Dot
       '◆', // 1: Diamond
       '▲', // 2: Triangle
       '★', // 3: Star
@@ -104,7 +128,6 @@ export class BootScene extends Phaser.Scene {
     THEMES.forEach(theme => {
       if (theme.useImageSkin || theme.id === 'classic_glass') return;
       theme.ballColors.forEach((colorHex, idx) => {
-        // 1. Clean casual glossy ball (no symbol inside)
         const cleanKey = `ball_${theme.id}_${idx}`;
         if (!this.textures.exists(cleanKey)) {
           const canvas = document.createElement('canvas');
@@ -115,7 +138,6 @@ export class BootScene extends Phaser.Scene {
           this.textures.addCanvas(cleanKey, canvas);
         }
 
-        // 2. Accessibility ball with symbol inside (optional in Settings)
         const symKey = `ball_sym_${theme.id}_${idx}`;
         if (!this.textures.exists(symKey)) {
           const canvas = document.createElement('canvas');
@@ -125,10 +147,10 @@ export class BootScene extends Phaser.Scene {
           this.drawGlossySphere(ctx, size, r, colorHex);
 
           ctx.font = 'bold 36px sans-serif';
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+          ctx.shadowColor = 'rgba(79, 30, 14, 0.55)';
           ctx.shadowBlur = 4;
           ctx.fillText(symbols[idx % symbols.length], r, r + 2);
 
@@ -137,7 +159,7 @@ export class BootScene extends Phaser.Scene {
       });
     });
 
-    // Mystery Ball Texture (?)
+    // Procedural Mystery Ball fallback texture (?) with warm espresso outline
     const mystKey = 'ball_mystery';
     if (!this.textures.exists(mystKey)) {
       const canvas = document.createElement('canvas');
@@ -146,40 +168,38 @@ export class BootScene extends Phaser.Scene {
       const ctx = canvas.getContext('2d')!;
 
       const grad = ctx.createRadialGradient(r * 0.7, r * 0.65, r * 0.15, r, r, r);
-      grad.addColorStop(0, '#e0aaff');
-      grad.addColorStop(0.3, '#7b2cbf');
-      grad.addColorStop(0.85, '#3c096c');
-      grad.addColorStop(1, '#10002b');
+      grad.addColorStop(0, '#f3e8ff');
+      grad.addColorStop(0.35, '#9d4edd');
+      grad.addColorStop(0.88, '#6a2c9c');
+      grad.addColorStop(1, '#4a1b6d');
 
       ctx.beginPath();
-      ctx.arc(r, r, r - 4, 0, Math.PI * 2);
+      ctx.arc(r, r, r - 5, 0, Math.PI * 2);
       ctx.fillStyle = grad;
-      ctx.shadowColor = 'rgba(123, 44, 191, 0.6)';
-      ctx.shadowBlur = 10;
       ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#4f1e0e';
+      ctx.stroke();
 
-      // Specular shine
-      ctx.shadowColor = 'transparent';
       ctx.beginPath();
-      ctx.ellipse(r * 0.68, r * 0.45, r * 0.32, r * 0.16, -Math.PI / 6, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.ellipse(r * 0.68, r * 0.45, r * 0.3, r * 0.15, -Math.PI / 6, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
       ctx.fill();
 
-      // Question mark '?'
       ctx.font = '900 50px sans-serif';
-      ctx.fillStyle = '#ffea00';
+      ctx.fillStyle = '#fde047';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
-      ctx.shadowBlur = 6;
-      ctx.fillText('?', r, r + 2);
+      ctx.strokeStyle = '#4f1e0e';
+      ctx.lineWidth = 5;
+      ctx.strokeText('?', r, r + 3);
+      ctx.fillText('?', r, r + 3);
 
       this.textures.addCanvas(mystKey, canvas);
     }
   }
 
   private createTubeTextures() {
-    // Generate particle dot
     const pCanvas = document.createElement('canvas');
     pCanvas.width = 16;
     pCanvas.height = 16;
@@ -204,7 +224,6 @@ export class BootScene extends Phaser.Scene {
     ctx.fill();
     this.textures.addCanvas('sparkle', canvas);
 
-    // Soft snowflake texture
     const sCanvas = document.createElement('canvas');
     sCanvas.width = 24;
     sCanvas.height = 24;
@@ -218,195 +237,24 @@ export class BootScene extends Phaser.Scene {
     this.textures.addCanvas('snow_flake', sCanvas);
   }
 
-  private drawChibiAnimalHead(
-    ctx: CanvasRenderingContext2D,
-    size: number,
-    r: number,
-    idx: number,
-    colorHex: string
-  ) {
-    // Chunky Kawaii Vector (Duolingo-inspired): colored dark outline (no #000000), flat fill + minimal cel-shade + sticker gloss
-    const outline = this.darkenColor(colorHex, 0.56);
-    const shade = this.darkenColor(colorHex, 0.22);
-    const tint = '#fff4e6';
-    const cx = r;
-    const cy = r + 5;
-    const hr = r - 15; // head radius leaving room for ears
-
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-
-    const drawEar = (ex: number, ey: number, rx: number, ry: number, rot: number, innerCol = '#ffd6e0') => {
-      ctx.save();
-      ctx.translate(ex, ey);
-      ctx.rotate(rot);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fillStyle = colorHex;
-      ctx.fill();
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = outline;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.ellipse(0, 1, rx * 0.52, ry * 0.55, 0, 0, Math.PI * 2);
-      ctx.fillStyle = innerCol;
-      ctx.fill();
-      ctx.restore();
-    };
-
-    // 1. Ears / Top silhouettes per species (0..8)
-    const species = idx % 9;
-    if (species === 0) {
-      // Cat: pointed rounded ears
-      drawEar(cx - hr * 0.62, cy - hr * 0.72, 12, 16, -0.42);
-      drawEar(cx + hr * 0.62, cy - hr * 0.72, 12, 16, 0.42);
-    } else if (species === 1) {
-      // Penguin / Whale: little side fins / tuft
-      drawEar(cx - hr * 0.85, cy + 4, 8, 13, 0.35, colorHex);
-      drawEar(cx + hr * 0.85, cy + 4, 8, 13, -0.35, colorHex);
-    } else if (species === 2) {
-      // Chick: cute top feather tuft
-      drawEar(cx - 4, cy - hr * 0.96, 6, 10, -0.3, colorHex);
-      drawEar(cx + 5, cy - hr * 0.94, 5, 9, 0.25, colorHex);
-    } else if (species === 3) {
-      // Frog: two eye bumps on top
-      drawEar(cx - hr * 0.5, cy - hr * 0.78, 13, 13, 0, colorHex);
-      drawEar(cx + hr * 0.5, cy - hr * 0.78, 13, 13, 0, colorHex);
-    } else if (species === 4) {
-      // Bunny: tall rounded ears
-      drawEar(cx - hr * 0.46, cy - hr * 0.86, 10, 19, -0.22);
-      drawEar(cx + hr * 0.46, cy - hr * 0.86, 10, 19, 0.22);
-    } else if (species === 5) {
-      // Owl: little horn tufts
-      drawEar(cx - hr * 0.68, cy - hr * 0.72, 10, 14, -0.55, tint);
-      drawEar(cx + hr * 0.68, cy - hr * 0.72, 10, 14, 0.55, tint);
-    } else if (species === 6) {
-      // Fox: wide pointy ears
-      drawEar(cx - hr * 0.64, cy - hr * 0.7, 13, 17, -0.45, tint);
-      drawEar(cx + hr * 0.64, cy - hr * 0.7, 13, 17, 0.45, tint);
-    } else if (species === 7) {
-      // Bear / Capy: round ears
-      drawEar(cx - hr * 0.68, cy - hr * 0.66, 12, 12, 0, shade);
-      drawEar(cx + hr * 0.68, cy - hr * 0.66, 12, 12, 0, shade);
-    } else {
-      // Dino: cute top crest spikes
-      drawEar(cx - 12, cy - hr * 0.9, 7, 10, -0.2, tint);
-      drawEar(cx + 6, cy - hr * 0.95, 7, 11, 0.15, tint);
-    }
-
-    // 2. Plump round head base
-    ctx.beginPath();
-    ctx.arc(cx, cy, hr, 0, Math.PI * 2);
-    ctx.fillStyle = colorHex;
-    ctx.fill();
-
-    // Minimal bottom cel-shading clipped inside head
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, hr, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.beginPath();
-    ctx.arc(cx, cy - 8, hr * 1.03, 0, Math.PI * 2);
-    ctx.lineWidth = 14;
-    ctx.strokeStyle = shade;
-    ctx.stroke();
-
-    // Optional cream face patch for Penguin / Fox / Bear
-    if (species === 1 || species === 5) {
-      ctx.beginPath();
-      ctx.ellipse(cx, cy + 8, hr * 0.72, hr * 0.56, 0, 0, Math.PI * 2);
-      ctx.fillStyle = tint;
-      ctx.fill();
-    } else if (species === 7) {
-      ctx.beginPath();
-      ctx.ellipse(cx, cy + 10, hr * 0.44, hr * 0.34, 0, 0, Math.PI * 2);
-      ctx.fillStyle = tint;
-      ctx.fill();
-    }
-    ctx.restore();
-
-    // Thick uniform colored outline
-    ctx.beginPath();
-    ctx.arc(cx, cy, hr, 0, Math.PI * 2);
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = outline;
-    ctx.stroke();
-
-    // 3. Kawaii Minimalist Face: big dark brown eyes + 2 white catchlights
-    const eyeY = species === 3 ? cy - 8 : cy - 2;
-    const eyeSpread = hr * 0.38;
-    const eyeR = species === 3 ? 7 : 6.5;
-    [-1, 1].forEach(dir => {
-      const ex = cx + dir * eyeSpread;
-      ctx.beginPath();
-      ctx.arc(ex, eyeY, eyeR, 0, Math.PI * 2);
-      ctx.fillStyle = '#3d1c0a';
-      ctx.fill();
-
-      // Big + small catchlights
-      ctx.beginPath();
-      ctx.arc(ex - 2, eyeY - 2, 2.3, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(ex + 2, eyeY + 2, 1.1, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Rosy oval cheek blush
-      ctx.beginPath();
-      ctx.ellipse(cx + dir * (hr * 0.54), eyeY + 10, 6, 3.6, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 107, 129, 0.72)';
-      ctx.fill();
-    });
-
-    // Nose / Beak / Mouth
-    if (species === 2 || species === 1 || species === 5) {
-      // Cute orange beak
-      ctx.beginPath();
-      ctx.ellipse(cx, eyeY + 8, 7, 4.5, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#ff9f1c';
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = outline;
-      ctx.stroke();
-    } else {
-      // Tiny 'w' smile
-      ctx.beginPath();
-      ctx.arc(cx - 4, eyeY + 8, 4, 0.1 * Math.PI, 0.9 * Math.PI);
-      ctx.arc(cx + 4, eyeY + 8, 4, 0.1 * Math.PI, 0.9 * Math.PI);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#3d1c0a';
-      ctx.stroke();
-    }
-
-    // 4. Glossy white sticker highlight on top-left
-    ctx.beginPath();
-    ctx.ellipse(cx - hr * 0.42, cy - hr * 0.52, 10, 4.2, -0.65, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-    ctx.fill();
-  }
-
-  private drawGlossySphere(ctx: CanvasRenderingContext2D, size: number, r: number, colorHex: string) {
+  private drawGlossySphere(ctx: CanvasRenderingContext2D, _size: number, r: number, colorHex: string) {
     const grad = ctx.createRadialGradient(r * 0.7, r * 0.65, r * 0.15, r, r, r);
     grad.addColorStop(0, '#ffffff');
     grad.addColorStop(0.25, colorHex);
     grad.addColorStop(0.85, colorHex);
-    grad.addColorStop(1, this.darkenColor(colorHex, 0.45));
+    grad.addColorStop(1, this.darkenColor(colorHex, 0.42));
 
     ctx.beginPath();
-    ctx.arc(r, r, r - 4, 0, Math.PI * 2);
+    ctx.arc(r, r, r - 5, 0, Math.PI * 2);
     ctx.fillStyle = grad;
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-    ctx.shadowBlur = 8;
-    ctx.shadowOffsetY = 4;
     ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = this.darkenColor(colorHex, 0.55);
+    ctx.stroke();
 
-    // Subtle specular highlight arc
-    ctx.shadowColor = 'transparent';
     ctx.beginPath();
-    ctx.ellipse(r * 0.68, r * 0.45, r * 0.32, r * 0.16, -Math.PI / 6, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.ellipse(r * 0.68, r * 0.45, r * 0.3, r * 0.15, -Math.PI / 6, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
     ctx.fill();
   }
 

@@ -74,7 +74,7 @@ function drawChimneyTube(
   const outlineColor = 0x4a1712;
 
   // Soft drop shadow
-  g.fillStyle(0x000000, 0.28);
+  g.fillStyle(0x4a1712, 0.22);
   g.fillRoundedRect(-halfW + 4, topY + 4, w, h, { tl: 4, tr: 4, bl: 12, br: 12 });
 
   // Transparent warm-dark flue center so balls inside stay crisp and readable
@@ -205,7 +205,7 @@ function drawBambooTube(
   const outline = 0x2c4210;
 
   // Soft 2.5D drop shadow
-  g.fillStyle(0x000000, 0.28);
+  g.fillStyle(0x2c4210, 0.22);
   g.fillRoundedRect(-halfW + 4, topY + 6, w, h, { tl: 6, tr: 6, bl: 16, br: 16 });
 
   // Translucent warm-green interior so Chibi Animal Heads stay crisp
@@ -257,7 +257,7 @@ function drawBambooTube(
   drawWall(-halfW, true);
   drawWall(halfW - wallW, false);
 
-  // Bamboo node rings (đốt tre) at 1/3 and 2/3 height on walls
+  // Bamboo node rings (segmented joints) at 1/3 and 2/3 height on walls
   [topY + Math.round(h * 0.34), topY + Math.round(h * 0.67)].forEach(ny => {
     [-halfW - 2, halfW - wallW - 1].forEach((nx, i) => {
       g.fillStyle(i === 0 ? nodeColor : bamMain, 1);
